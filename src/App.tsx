@@ -9,10 +9,18 @@ import PublishCenter from "./pages/PublishCenter";
 import ResourceLibrary from "./pages/ResourceLibrary";
 import SkillCenter from "./pages/SkillCenter";
 import TaskCenter from "./pages/TaskCenter";
+import Workbench from "./pages/Workbench";
+import TemplateCenter from "./pages/TemplateCenter";
+import MediaStudio from "./pages/MediaStudio";
+import type { StudioImage } from "./data/studioDraft";
 import { migrateLocalImages } from "./utils/imageStore";
 
 export default function App() {
-  const [page, setPage] = useState<PageKey>("resource");
+  const [page, setPage] = useState<PageKey>("workbench");
+  const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
+  const [pendingImage, setPendingImage] = useState<StudioImage | null>(null);
+  const [imageUsage, setImageUsage] = useState<"body" | "cover">("body");
+  const openArticle = (work: ArticleHistoryItem) => { setPendingArticle(null); setPendingEditArticle(work); setPage("article"); };
   const [pendingArticle, setPendingArticle] = useState<{
     title: string;
     content: string;
@@ -27,7 +35,17 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell page={page} onNavigate={setPage}>
+    <AppShell page={page} onNavigate={setPage} onOpenArticle={openArticle}>
+      <div style={{ display: page === "workbench" ? undefined : "none" }}>
+        <Workbench active={page === "workbench"} onNavigate={setPage} onOpenArticle={openArticle} onPrepareMedia={(work) => { openArticle(work); setPage("media"); }} />
+      </div>
+      <div style={{ display: page === "templates" ? undefined : "none" }}>
+        <TemplateCenter active={page === "templates"} onApply={(id) => { setPendingTemplate(id); setPage("article"); }} />
+      </div>
+      <div style={{ display: page === "media" ? undefined : "none" }}>
+        <div className="studio-media-context"><span>处理结果用于当前作品</span><label><input type="radio" name="image-usage" checked={imageUsage === "body"} onChange={() => setImageUsage("body")} />正文插图</label><label><input type="radio" name="image-usage" checked={imageUsage === "cover"} onChange={() => setImageUsage("cover")} />文章封面</label><button onClick={() => setPage("article")}>返回当前作品</button></div>
+        <MediaStudio onOpenConfig={() => setPage("ai")} onUseImage={(image) => { setPendingImage({ ...image, usage: imageUsage }); setPage("article"); }} />
+      </div>
       <div style={{ display: page === "resource" ? undefined : "none" }}>
         <ResourceLibrary
           active={page === "resource"}
@@ -48,16 +66,18 @@ export default function App() {
           onConsumePending={() => setPendingArticle(null)}
           pendingEditArticle={pendingEditArticle}
           onConsumePendingEdit={() => setPendingEditArticle(null)}
+          pendingTemplate={pendingTemplate}
+          onConsumePendingTemplate={() => setPendingTemplate(null)}
+          pendingImage={pendingImage}
+          onConsumePendingImage={() => setPendingImage(null)}
+          onOpenMedia={() => setPage("media")}
+          onOpenAccounts={() => setPage("accounts")}
         />
       </div>
       <div style={{ display: page === "publish" ? undefined : "none" }}>
         <PublishCenter
           active={page === "publish"}
-          onEditArticle={(work) => {
-            setPendingArticle(null);
-            setPendingEditArticle(work);
-            setPage("article");
-          }}
+          onEditArticle={openArticle}
         />
       </div>
       <div style={{ display: page === "task" ? undefined : "none" }}>

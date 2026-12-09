@@ -274,14 +274,14 @@ app.whenReady().then(async () => {
       "mock publish invoked",
     );
     await click("创作工坊");
-    const inputSelector = ".app-content textarea";
+    const inputSelector = "#creation-topic";
     await js(
       `(()=>{const el=document.querySelector(${JSON.stringify(inputSelector)});const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;setter.call(el,'验收测试素材');el.dispatchEvent(new Event('input',{bubbles:true}));})()`,
     );
     await click("资源管理");
     await click("创作工坊");
     assert.equal(
-      await js(`document.querySelector('.app-content textarea').value`),
+      await js(`document.querySelector('#creation-topic').value`),
       "验收测试素材",
       "preserved editor state",
     );
@@ -315,7 +315,7 @@ app.whenReady().then(async () => {
     );
     assert(
       (
-        await js(`document.querySelector('.app-content textarea').value`)
+        await js(`document.querySelector('#creation-topic').value`)
       ).includes("测试素材标题"),
       "resource to article",
     );

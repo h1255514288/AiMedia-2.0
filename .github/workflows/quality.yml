@@ -31,6 +31,10 @@ jobs:
       - run: npm run check:content
       - run: npm run check:templates
       - run: npm run check:pipeline
+      - run: npm run check:skills
+      - run: npm run check:media
+      - run: npm run check:workflow
+      - run: npm run check:studio-state
       - name: Check creation and template interactions with mocked services
         shell: bash
         run: |
@@ -42,6 +46,7 @@ jobs:
           # test windows use mocked services; the application build is unchanged.
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/creation-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/content-template-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/studio-workflow-ui-check.cjs
       - name: Keep test screenshots on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -50,6 +55,7 @@ jobs:
           path: |
             .tmp-creation-check/
             .tmp-content-template-ui/
+            .tmp-studio-workflow-ui/
             .tmp-quality-vite.log
           include-hidden-files: true
           if-no-files-found: ignore

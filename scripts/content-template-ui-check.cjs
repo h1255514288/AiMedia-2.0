@@ -41,6 +41,8 @@ app.whenReady().then(async () => {
   const attemptedNavigations = [];
   const openedWindows = [];
   win.webContents.on("will-navigate", (event, url) => {
+    // The persistence check intentionally reloads this exact fixture URL.
+    if (url === "http://127.0.0.1:5173/scripts/ui-test/.tmp-feature-fixture.html") return;
     attemptedNavigations.push(url);
     event.preventDefault();
   });
@@ -67,8 +69,10 @@ app.whenReady().then(async () => {
     assert.fail(description);
   };
   const clickSelector = async (selector) => {
-    const point = await js(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});if(!element || !element.getClientRects().length)return null;element.scrollIntoView({block:'nearest',inline:'nearest'});const rect=element.getBoundingClientRect();return {x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};})()`);
+    const point = await js(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});if(!element || !element.getClientRects().length)return null;element.scrollIntoView({block:'center',inline:'nearest'});const rect=element.getBoundingClientRect();const x=Math.round(rect.x+rect.width/2),y=Math.round(rect.y+rect.height/2),top=document.elementFromPoint(x,y);return {x,y,clear:!!top&&(top===element||element.contains(top)),top:top?.className,...(!top||!(top===element||element.contains(top))?{diagnostics:[element,...[element.closest('.template-preview-shell'),element.closest('.template-library-card'),element.closest('.template-library-list')].filter(Boolean)].map(el=>({name:el.getAttribute('aria-label')||el.className,rect:el.getBoundingClientRect().toJSON(),clientHeight:el.clientHeight,scrollHeight:el.scrollHeight,scrollTop:el.scrollTop,overflow:getComputedStyle(el).overflow,gridRows:getComputedStyle(el).gridTemplateRows}))}:{})};})()`);
     assert(point, "Missing clickable selector: " + selector);
+    assert(point.clear, "Control is outside the visible scroll viewport or blocked: " + selector + " " + JSON.stringify(point));
+    win.webContents.sendInputEvent({ type: "mouseMove", x: point.x, y: point.y });
     for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...point });
     await pause(160);
   };
@@ -100,6 +104,7 @@ app.whenReady().then(async () => {
     await pause(180);
   };
   const screenshot = async (name) => {
+    await js(`(()=>{const style=document.createElement('style');style.id='test-screenshot-toast';style.textContent='[data-sonner-toaster]{visibility:hidden!important}';document.head.appendChild(style);})()`);
     // Force a compositor frame for hidden Windows BrowserWindows before capture.
     const [width, height] = win.getContentSize();
     win.setContentSize(width + 1, height);
@@ -107,6 +112,7 @@ app.whenReady().then(async () => {
     win.setContentSize(width, height);
     await pause(220);
     fs.writeFileSync(path.join(out, name + ".png"), (await win.capturePage()).toPNG());
+    await js(`document.getElementById('test-screenshot-toast')?.remove()`);
     report.screenshots.push(name + ".png");
   };
   const bodyText = () => js(`document.querySelector('.creation-editor-stage .article-paper').innerText`);
@@ -147,11 +153,13 @@ app.whenReady().then(async () => {
     assert((await bodyText()).includes("测试正文"));
     check("Writing profile reaches the generation payload without a fixed content niche");
     await click("浏览排版模板");
-    await waitFor(`document.querySelectorAll('.template-library-card').length===28`, "All 28 template cards visible");
-    assert.equal(await cards(), 28);
-    assert.equal(await js(`document.querySelector('.template-library-summary').innerText.includes('28')`), true);
+    const templateCount = await js(`window.__templatesMeta.length`);
+    assert(templateCount >= 36, "At least 36 built-in templates are present in the catalog");
+    await waitFor(`document.querySelectorAll('.template-library-card').length===${templateCount}`, `All ${templateCount} template cards visible`);
+    assert.equal(await cards(), templateCount);
+    assert.equal(await js(`document.querySelector('.template-library-summary').innerText.includes('${templateCount}')`), true);
     const originalBody = await bodyText();
-    check("Auto layout opens the 28-template library with an accurate count");
+    check(`Auto layout opens the ${templateCount}-template library with an accurate count`);
     assert.equal(await js(`document.querySelectorAll('.creation-editor-stage .ae-quote').length`), 1);
     assert.equal(await js(`document.querySelectorAll('.creation-editor-stage .ae-quote br').length`), 1);
     assert((await js(`document.querySelector('.creation-editor-stage .ae-quote').innerText`)).includes("第一行引用\n第二行引用"));
@@ -168,7 +176,7 @@ app.whenReady().then(async () => {
     assert.equal(await bodyText(), originalBody);
     check("Consecutive quote lines render a break and an editor link starts editing without navigating");
     await input('[aria-label="搜索排版模板"]', "科技");
-    assert((await cards()) >= 2 && (await cards()) < 28);
+    assert((await cards()) >= 2 && (await cards()) < templateCount);
     await nativeLayout("cards");
     assert.equal(await cards(), 2);
     assert((await js(`document.querySelector('.template-library-list').innerText`)).includes("科技快报"));
@@ -177,12 +185,13 @@ app.whenReady().then(async () => {
     assert.equal(await cards(), 0);
     assert((await js(`document.querySelector('.template-library-empty').innerText`)).includes("没有匹配的模板"));
     await click("清除筛选");
-    assert.equal(await cards(), 28);
+    assert.equal(await cards(), templateCount);
     await click("科技");
     assert.equal(await cards(), 2);
     await click("清除筛选");
     check("Search, category, skeleton, empty-state and clearing work together");
     await click("收藏 科技快报");
+    assert.equal(await js(`JSON.parse(localStorage.getItem('wangaohui:tplFav')||'[]').includes('t13')`), true, "Favorite click updates local state");
     await click("收藏");
     assert.equal(await cards(), 1);
     assert((await js(`document.querySelector('.template-library-card').innerText`)).includes("科技快报"));
@@ -223,7 +232,7 @@ app.whenReady().then(async () => {
       assert(sizes.mainOverflow <= 2, "Page horizontal overflow: " + JSON.stringify(sizes));
       assert(sizes.listOverflow <= 2, "Template list horizontal overflow: " + JSON.stringify(sizes));
       assert(sizes.listHeight > 80, "Template list must remain usable: " + JSON.stringify(sizes));
-      assert(sizes.listScrollHeight > sizes.listHeight, "28 cards remain vertically scrollable");
+      assert(sizes.listScrollHeight > sizes.listHeight, `${templateCount} cards remain vertically scrollable`);
       report.viewports.push(sizes);
       await js(`document.querySelector('.template-library-list').scrollTop=0`);
       await screenshot(width + "-template-library");
@@ -242,6 +251,7 @@ app.whenReady().then(async () => {
     app.exit(0);
   } catch (error) {
     console.error(error);
+    console.log('Template overflow diagnostics:', await js(`(()=>{const list=document.querySelector('.template-library-list');if(!list)return null;const right=list.getBoundingClientRect().right;return {list:{clientWidth:list.clientWidth,scrollWidth:list.scrollWidth,right},overflowing:[...list.querySelectorAll('.template-library-card,.tpl-meta,.template-card-heading,.template-card-details,.tpl-preview-frame,.ui-button')].filter(el=>el.getBoundingClientRect().right>right+1).slice(0,12).map(el=>({className:el.className,text:el.textContent.slice(0,60),clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,right:el.getBoundingClientRect().right}))};})()`).catch(()=>null));
     console.error("Browser errors:", errors, "Blocked external requests:", blockedRequests);
     console.log((await js("document.body.innerText").catch(() => "Page unavailable")).slice(0, 6500));
     await screenshot("failure").catch(() => {});

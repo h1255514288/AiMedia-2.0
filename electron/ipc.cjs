@@ -52,6 +52,39 @@ const readAiConfig = aiConfig.runtimeConfig;
 
 function registerIpc() {
   skillManager.registerSkillIpc();
+  // Independent image services: no automatic request, credential fallback or retry.
+  const mediaClient = require('./media-client.cjs').createMediaClient();
+  const mediaRuns = new Map();
+  const mediaSeen = new Set();
+  const mediaKey = (event, requestId) => `${event.sender.id}:${requestId}`;
+  ipcMain.handle('media-config-read', () => {
+    try { return aiConfig.mediaPublicConfig(); } catch (error) { return aiError(error); }
+  });
+  ipcMain.handle('media-config-save', (_event, payload) => {
+    try { return aiConfig.saveMediaConfig(payload); } catch (error) { return aiError(error); }
+  });
+  ipcMain.handle('media-run', async (event, payload = {}) => {
+    if (typeof payload.requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(payload.requestId))
+      return {ok:false,error:'图片请求编号无效',code:'MEDIA_INPUT',retryable:false};
+    const key = mediaKey(event, payload.requestId);
+    if (mediaSeen.has(key) || [...mediaRuns.keys()].some(id => id.startsWith(`${event.sender.id}:`)))
+      return {ok:false,error:'图片请求已提交或正在进行，请勿重复提交',code:'MEDIA_DUPLICATE',retryable:false};
+    const controller = new AbortController();
+    const destroyed = () => controller.abort();
+    event.sender.once('destroyed', destroyed);
+    mediaRuns.set(key, controller);
+    mediaSeen.add(key);
+    if (mediaSeen.size > 500) mediaSeen.delete(mediaSeen.values().next().value);
+    try {
+      const runtime = aiConfig.mediaRuntimeConfig(payload.operation);
+      return {ok:true,...await mediaClient.run(payload,runtime.settings,runtime.apiKey,controller.signal)};
+    } catch (error) { return aiError(error); }
+    finally { mediaRuns.delete(key); if (!event.sender.isDestroyed()) event.sender.removeListener('destroyed',destroyed); }
+  });
+  ipcMain.handle('media-cancel', (event, payload = {}) => {
+    mediaRuns.get(mediaKey(event, payload.requestId))?.abort();
+    return {ok:true};
+  });
   ipcMain.handle('window-minimize', () => {
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
     win?.minimize();

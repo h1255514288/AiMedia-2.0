@@ -15,6 +15,9 @@ export interface TemplateDesign {
   list: 'dot' | 'number' | 'check';
   layout: 'flow' | 'cards' | 'steps' | 'journal' | 'banner' | 'timeline' | 'faq' | 'toc';
   serif?: boolean;
+  platforms?: ('wechat' | 'toutiao')[];
+  /** 设计研究出处，不表示复制该项目的源码、品牌文章或素材。 */
+  source?: { name: string; url: string; license?: string; commit?: string; note?: string };
   tags?: string[];
   typography?: {
     fontSize?: number;
@@ -26,7 +29,21 @@ export interface TemplateDesign {
 export const TEMPLATE_CATEGORIES = [
   '全部', '收藏', '我的模板', '简约', '文艺', '活力', '干货', '国风', '深色', '情感',
   '科技', '财经', '教育', '品牌', '生活', '人物', '阅读', '活动',
+  '资讯', '通知', '测评',
 ];
+
+const DOOCS_DESIGN_SOURCE: NonNullable<TemplateDesign['source']> = {
+  name: '原创布局 · 参考 doocs/md 的主题分层',
+  url: 'https://github.com/doocs/md/tree/7ee0e9d4e2af3043fe6113d534595b59d213878f',
+  license: 'WTFPL', commit: '7ee0e9d4e2af3043fe6113d534595b59d213878f',
+  note: '仅参考编辑器与分层主题思路，布局组合和示例文案由本项目独立编写。',
+};
+const MDNICE_DESIGN_SOURCE: NonNullable<TemplateDesign['source']> = {
+  name: '原创布局 · 参考 Markdown Nice 的阅读层级',
+  url: 'https://github.com/mdnice/markdown-nice/tree/6525a5aba371209c2840593e8f537b4a69137a4b',
+  license: 'GPL-3.0', commit: '6525a5aba371209c2840593e8f537b4a69137a4b',
+  note: '仅研究设计与主题预览，不复制 GPL 源码或第三方主题 CSS。',
+};
 
 export const ARTICLE_TEMPLATES: TemplateDesign[] = [
   {
@@ -543,6 +560,80 @@ export const ARTICLE_TEMPLATES: TemplateDesign[] = [
     layout: 'steps',
     typography: { fontSize: 16, lineHeight: 2, letterSpacing: 0 },
   },
+  {
+    id: 't29', name: '资讯日刊', category: '资讯',
+    desc: '今日摘要 / 分项简报 / 事件与影响', tags: ['公众号', '头条', '资讯简报', '摘要卡片'],
+    platforms: ['wechat', 'toutiao'], source: DOOCS_DESIGN_SOURCE,
+    accent: '#1E40AF', cta: 'linear-gradient(135deg,#1E40AF,#0F766E)',
+    paper: 'plain', title: 'badge', h2: 'number', quote: 'left-bar', card: 'side-bar',
+    divider: 'line', ctaStyle: 'outline', list: 'dot', layout: 'cards',
+    typography: { fontSize: 16, lineHeight: 1.9, letterSpacing: 0 },
+  },
+  {
+    id: 't30', name: '公文公告', category: '通知',
+    desc: '正式通知 / 适用对象 / 办理事项', tags: ['公众号', '官方通知', '服务公告', '纯正文'],
+    platforms: ['wechat', 'toutiao'], source: DOOCS_DESIGN_SOURCE,
+    accent: '#334155', cta: 'linear-gradient(135deg,#334155,#475569)',
+    paper: 'plain', title: 'center-deco', h2: 'bar-left', quote: 'bracket', card: 'flat',
+    divider: 'line', ctaStyle: 'outline', list: 'number', layout: 'flow',
+    typography: { fontSize: 16, lineHeight: 2.05, letterSpacing: 0.02 },
+  },
+  {
+    id: 't31', name: '采访实录', category: '人物',
+    desc: '问题与回答 / 关键原话 / 采访背景', tags: ['公众号', '人物访谈', '对话整理', '问答'],
+    platforms: ['wechat'], source: MDNICE_DESIGN_SOURCE,
+    accent: '#73514A', cta: 'linear-gradient(135deg,#73514A,#9A766B)',
+    paper: 'plain', title: 'underline', h2: 'bar-left', quote: 'bracket', card: 'side-bar',
+    divider: 'dashed', ctaStyle: 'outline', list: 'dot', layout: 'faq', serif: true,
+    typography: { fontSize: 17, lineHeight: 2.05, letterSpacing: 0.02 },
+  },
+  {
+    id: 't32', name: '深读专题', category: '阅读',
+    desc: '背景导读 / 章节导航 / 证据与讨论', tags: ['公众号', '深度长文', '目录', '专题研究'],
+    platforms: ['wechat'], source: DOOCS_DESIGN_SOURCE,
+    accent: '#365348', cta: 'linear-gradient(135deg,#365348,#65796D)',
+    paper: 'cream', title: 'underline', h2: 'number', quote: 'bracket', card: 'flat',
+    divider: 'line', ctaStyle: 'dark', list: 'dot', layout: 'toc', serif: true,
+    typography: { fontSize: 17, lineHeight: 2.1, letterSpacing: 0.03 },
+  },
+  {
+    id: 't33', name: '工具实操', category: '教育',
+    desc: '准备条件 / 操作步骤 / 检查结果', tags: ['公众号', '头条', '教程', '分步操作'],
+    platforms: ['wechat', 'toutiao'], source: DOOCS_DESIGN_SOURCE,
+    accent: '#155E75', cta: 'linear-gradient(135deg,#155E75,#0E7490)',
+    paper: 'plain', title: 'bar-left', h2: 'number', quote: 'left-bar', card: 'dashed',
+    divider: 'line', ctaStyle: 'outline', list: 'number', layout: 'steps',
+    typography: { fontSize: 16, lineHeight: 1.95, letterSpacing: 0.01 },
+  },
+  {
+    id: 't34', name: '产品对比档案', category: '测评',
+    desc: '统一比较维度 / 体验证据 / 适用场景', tags: ['公众号', '头条', '产品测评', '对比卡片'],
+    platforms: ['wechat', 'toutiao'], source: MDNICE_DESIGN_SOURCE,
+    accent: '#475569', cta: 'linear-gradient(135deg,#475569,#64748B)',
+    paper: 'plain', title: 'bar-left', h2: 'underline', quote: 'bracket', card: 'top-bar',
+    divider: 'dashed', ctaStyle: 'outline', list: 'check', layout: 'cards',
+    typography: { fontSize: 16, lineHeight: 1.9, letterSpacing: 0.01 },
+  },
+  {
+    id: 't35', name: '头条净读', category: '简约',
+    desc: '短段落 / 清楚分节 / 减少装饰', tags: ['头条', '纯净排版', '观点解读', '移动阅读'],
+    platforms: ['toutiao'],
+    source: { name: '万稿汇原创 · 头条发布界面研究', url: 'https://mp.toutiao.com/profile_v4/graphic/publish',
+      note: '针对清晰正文层级设计；并非头条官方模板，发布后样式以平台实际处理为准。' },
+    accent: '#2D3748', cta: 'linear-gradient(135deg,#2D3748,#4A5568)',
+    paper: 'plain', title: 'underline', h2: 'underline', quote: 'left-bar', card: 'flat',
+    divider: 'line', ctaStyle: 'outline', list: 'dot', layout: 'flow',
+    typography: { fontSize: 18, lineHeight: 1.85, letterSpacing: 0 },
+  },
+  {
+    id: 't36', name: '进展追踪', category: '资讯',
+    desc: '事件时间线 / 已知进展 / 待核实问题', tags: ['公众号', '头条', '事件追踪', '时间线'],
+    platforms: ['wechat', 'toutiao'], source: DOOCS_DESIGN_SOURCE,
+    accent: '#80542F', cta: 'linear-gradient(135deg,#80542F,#A77945)',
+    paper: 'plain', title: 'badge', h2: 'number', quote: 'left-bar', card: 'flat',
+    divider: 'line', ctaStyle: 'outline', list: 'number', layout: 'timeline',
+    typography: { fontSize: 16, lineHeight: 2, letterSpacing: 0.01 },
+  },
 ];
 
 export function templateTypography(t: TemplateDesign): {
@@ -874,5 +965,77 @@ export const TPL_SAMPLE: Record<string, TplSample> = {
     card: '通知要素：适用范围、有效时间、办理步骤、例外情况、咨询渠道。',
     list: ['准备所需材料', '按指定渠道提交', '保存回执并核对处理结果'],
     tip: '涉及时间、联系方式与办理要求时，发布前须逐项确认。',
+  },
+  t29: {
+    title: '把一份行业简报，写成读者能快速掌握的三件事',
+    sub: '资讯日刊 · 摘要与背景', h2: '先说明发生了什么，再解释为什么值得关注',
+    p: '每条简报围绕一个明确事件展开，交代消息来源与发生时间，再区分已确认进展、背景信息和作者分析。',
+    quote: '快速阅读需要清楚的组织，也需要可追溯的出处。',
+    card: '单条简报：事件摘要、影响范围、来源链接、仍需核对的问题。',
+    list: ['核实原始消息与发布时间', '用一句话概括已知变化', '把推测与确认事实分开'],
+    tip: '示例是简报写作说明，不代表真实新闻事件。',
+  },
+  t30: {
+    title: '关于办理事项的说明与参与指引', sub: '公文公告 · 对象、事项与办理',
+    h2: '一、适用对象与办理范围',
+    p: '正式通知应先交代面向哪些人员、涉及什么事项，再说明办理材料、受理渠道、时间要求与咨询方式。语言保持直接，避免宣传性修饰。',
+    quote: '让每位接收者清楚知道，自己需要完成什么。',
+    card: '通知核对：发布单位、适用对象、办理时间、联系渠道和落款日期。',
+    list: ['按实际要求准备材料', '在指定渠道完成提交', '保存回执并按说明查询结果'],
+    tip: '这里为文案结构示例，正式发布前请填入已确认的时间、单位与联系人。',
+  },
+  t31: {
+    title: '一次关于工作方法的对话，可以怎样整理', sub: '采访实录 · 背景与问答',
+    h2: '问：能否从最近遇到的一个具体问题讲起？',
+    p: '答：整理访谈时，可以保留受访者完整的解释路径，再删去不影响意思的重复口语。涉及个人经历、判断和引语时，应回到原始记录核对。',
+    quote: '这段是编辑方法示例，不是真实受访者原话。',
+    card: '采访记录：提问背景、答复要点、引用出处、待确认信息。',
+    list: ['确认采访与记录授权', '保持问答前后语境一致', '发布前核对姓名与直接引语'],
+    tip: '人物照片、履历与引用均需核对，模板不会替代受访者确认。',
+  },
+  t32: {
+    title: '理解一个复杂议题，从建立阅读地图开始', sub: '深读专题 · 问题、证据与边界',
+    h2: '第一章：这个问题为什么需要被重新讨论',
+    p: '长文先明确要回答的问题，再按背景、证据、不同解释和未解决问题组织章节。每一节都围绕一个中心判断展开，让读者能够停下来核对。',
+    quote: '章节帮助读者定位，证据帮助读者判断。',
+    card: '阅读地图：核心问题 → 背景事实 → 多方论证 → 局限与进一步阅读。',
+    list: ['先写清概念与讨论范围', '为关键判断补充资料出处', '保留不同解释与尚未确定之处'],
+    tip: '没有证据支持的判断，请明确标为假设或观点。',
+  },
+  t33: {
+    title: '第一次使用新工具，先完成一个小任务', sub: '工具实操 · 准备、步骤与检查',
+    h2: '第一步：核对设备、账号与必要权限',
+    p: '教程从可验证的目标出发：让读者知道开始前需要准备什么，每一步应看到什么，以及遇到异常时如何恢复。每次只引入一个新操作。',
+    quote: '步骤可以复现，结果可以检查，教程才真正可用。',
+    card: '完成检查：输入材料已准备，关键操作已完成，结果与预期一致。',
+    list: ['准备一个可逆的小样本', '按顺序完成并记录反馈', '验证结果，再扩大使用范围'],
+    tip: '软件页面可能更新，请在正式教程中注明适用版本与验证日期。',
+  },
+  t34: {
+    title: '比较两款工具，先把任务和评估方式对齐', sub: '产品对比档案 · 统一维度与证据',
+    h2: '比较维度：完成同一个任务需要哪些条件',
+    p: '把工具放在相同输入、账号条件与评价标准下比较，分别记录可用能力、操作步骤、限制和费用来源。没有实际测试的项目，应明确注明资料出处。',
+    quote: '比较的目的，是找到适合当前任务的选择。',
+    card: '对比记录：测试条件、观察结果、复现方法、适用场景与限制。',
+    list: ['先列出必须满足的需求', '用同一份材料验证主要操作', '分别说明适合和不适合的人群'],
+    tip: '此模板不提供评分或排名，请勿把示例文案当作真实测评数据。',
+  },
+  t35: {
+    title: '把一个观点讲清楚，先减少阅读中的干扰', sub: '头条净读 · 清楚正文与小标题',
+    h2: '一个段落，集中回答一个问题',
+    p: '移动阅读时，清楚的分节和适度的段落长度能帮助读者定位信息。先把事实、分析和建议分别说明，再决定是否需要插图或引用。',
+    quote: '装饰服从内容，表达保留证据。',
+    card: '正文检查：主旨明确，段落连贯，引用可查，结尾回应开头的问题。',
+    list: ['删去重复背景和空泛开场', '让小标题对应具体内容', '在平台草稿中检查最终显示'],
+    tip: '这是面向头条阅读的原创排版建议，平台可能重排字号与间距。',
+  },
+  t36: {
+    title: '持续跟踪一个事件，先建立可核对的进展记录', sub: '进展追踪 · 时间、消息与待解问题',
+    h2: '起点：最初确认的信息来自哪里',
+    p: '时间线按确认过的发生时间组织，区分事件发生时间和报道发布时间。更新内容时保留出处，说明变化的是事实、解释还是此前的不确定性。',
+    quote: '时间线串起进展，来源说明进展是否可信。',
+    card: '每个节点：时间、确认进展、消息来源、对前一节点的补充。',
+    list: ['核对原始消息与时间口径', '分别记录已确认与待核实内容', '更新时注明修订原因'],
+    tip: '模板不包含真实事件数据；请勿用推测补全缺失节点。',
   },
 };

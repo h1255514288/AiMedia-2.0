@@ -46,6 +46,21 @@ assert.equal(bounded.audience.length, 200);
 assert.equal(bounded.requirements.length, 2000);
 assert(!profiles.normalizeWritingProfile({ tone: "中\0文" }).tone.includes("\0"));
 
+// Load the real bundled rules with an isolated Electron path. This must not
+// accidentally exercise only articleMessages' fallback text when Node has no app.
+const originalLoad = Module._load;
+let localWritingRules;
+try {
+  Module._load = function (name, parent, main) {
+    if (name === "electron") return { app: { getPath: () => path.join(__dirname, ".offline-no-user-data") } };
+    return originalLoad.call(this, name, parent, main);
+  };
+  localWritingRules = require("../electron/skill-manager.cjs").writingSkillRules("official:wechat-article-workflow");
+} finally {
+  Module._load = originalLoad;
+}
+assert(localWritingRules.includes("【本地参考：references/writing-check.md】"), "Bundled writing references must be loaded");
+
 const [system, user] = articleMessages({
   words: 3500, writingBrief: custom, audience: "旧受众", category: "旧风格",
   writingReference: "保留原套件风格参考", useWritingSkill: true,
@@ -55,7 +70,9 @@ for (const value of [custom.domain, custom.audience, custom.tone, custom.purpose
 }
 assert(!user.content.includes("旧受众") && !user.content.includes("旧风格"));
 assert(system.content.includes("不编造经历") && system.content.includes("档案只指导表达，不作为事实来源"));
-assert(system.content.includes("公众号写作 Skill 规则"));
+assert(system.content.includes(localWritingRules), "The selected real local skill and its references must reach the model prompt");
+assert(system.content.includes("不编造采访") && system.content.includes("没有依据的精确数字"),
+  "Actual writing rules must retain factuality constraints, not merely a skill label");
 const legacy = articleMessages({ audience: "兼容旧受众", category: "兼容旧风格" }, "原文")[1].content;
 assert(legacy.includes("兼容旧受众") && legacy.includes("兼容旧风格"));
 const boundedPrompt = articleMessages({ writingBrief: { domain: "x".repeat(200), requirements: "y".repeat(3000) } }, "原文")[1].content;

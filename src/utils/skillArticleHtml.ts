@@ -271,20 +271,22 @@ function footerHtml(theme: SkillTheme): string {
 </section>`;
 }
 
-export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
+export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?: string } = {}): {
   html: string;
   themeId: string;
   themeName: string;
   themeReason: string;
 } {
-  const theme = chooseSkillTheme(blocks);
+  const selectedTheme = THEMES.find((item) => item.id === options.themeId);
+  const theme = selectedTheme || chooseSkillTheme(blocks);
   const title =
     blocks.find((block) => block.type === "title")?.text?.trim() || "未命名文章";
   const firstHeading = blocks.findIndex((block) => block.type === "h2");
-  const leadQuote =
+  const leadQuoteBlock =
     blocks
       .slice(0, firstHeading >= 0 ? firstHeading : blocks.length)
-      .find((block) => block.type === "quote")?.text || "";
+      .find((block) => block.type === "quote" && !!block.text?.trim());
+  const leadQuote = leadQuoteBlock?.text || "";
   const headings = blocks
     .filter((block) => block.type === "h2")
     .map((block) => block.text || "")
@@ -294,7 +296,7 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
   let hasCta = false;
   const body: string[] = [];
   for (const block of blocks) {
-    if (block.type === "title" || block.text === leadQuote) continue;
+    if (block.type === "title" || block === leadQuoteBlock) continue;
     switch (block.type) {
       case "h2":
         body.push(chapterHtml(block.text || "", chapterNo++, theme));
@@ -314,7 +316,7 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
         body.push(`<section style="margin:0 0 22px;padding:15px 18px;border-radius:10px;background:${theme.soft};border-left:4px solid ${theme.accent};"><p style="margin:0;font-size:14px;line-height:1.82;color:${theme.body};">${leaf(block.text || "")}</p></section>`);
         break;
       case "image":
-        // 自动排版只生成文字版式，封面在发布阶段从图库按标签随机选择。
+        body.push(imageHtml(block, theme));
         break;
       case "divider":
         body.push(`<section style="height:1px;margin:24px 0;background:${theme.border};"><span leaf=""><br></span></section>`);
@@ -349,6 +351,6 @@ ${body.join("\n")}
     html,
     themeId: theme.id,
     themeName: theme.name,
-    themeReason: theme.reason,
+    themeReason: selectedTheme ? `本地 Skill 指定主题：${theme.name}` : theme.reason,
   };
 }

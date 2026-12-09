@@ -10,9 +10,9 @@
 - **自动配图与封面**：可从系统图片素材或「我的图库」配图，没有正文图片时也能自动选择封面。
 - **多平台发布**：统一管理微信公众号、百家号、头条号和小红书账号，支持发布、草稿、作品记录与失败反馈。
 - **自动托管**：设置素材来源、写作 Skill、是否去 AI、排版方式、目标账号和运行时间，按计划完成创作与发布。
-- **Skill 扩展**：内置写作与公众号排版 Skill，也支持导入自定义 Skill ZIP，并自动检查官方 Skill 更新。
+- **Skill 扩展**：内置本地写作、排版与辅助规则，支持导入自定义 Skill ZIP、查看来源、保存定制副本和恢复内置版本。
 
-[代码仓库](https://github.com/ToolSouls/AiMedia-2.0) · [下载软件](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest) · [问题反馈](https://github.com/ToolSouls/AiMedia-2.0/issues) · [器灵官网](https://toolsoul.daniu7.cn/) · [ToolSouls 开源组织](https://github.com/ToolSouls)
+[二开代码仓库](https://github.com/h1255514288/AiMedia-2.0) · [上游发行版](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest) · [问题反馈](https://github.com/h1255514288/AiMedia-2.0/issues) · [器灵官网](https://toolsoul.daniu7.cn/) · [原项目与开源组织](https://github.com/ToolSouls)
 
 ## 支持平台：微信公众号、百家号、头条号、小红书
 
@@ -31,7 +31,9 @@
 
 ### 二次开发：内容与模板增强
 
-本仓库的开发分支新增 8 种可保存的写作场景配置、200–5000 字目标长度，并将文章模板扩展至 28 套，支持关键词搜索、分类/骨架筛选、收藏、当前正文试排及自定义主题。详细用法和源码启动步骤见 [内容创作与模板排版改进](docs/content-template-upgrade.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
+本仓库开发分支提供新的本地内容工作台：8 种写作场景、8 套离线 Skill、36 套公众号/头条排版模板、独立的图片生成/编辑/分析接口、免费本地裁剪压缩、六阶段工作流及发布前本地检查。支持关键词检索、当前作品试排、自动保存和图文结果回填。
+
+使用与设计见 [本地内容工作台](docs/editorial-studio-workflow.md)、[开源排版研究](docs/layout-research.md)、[本地 Skill 来源](docs/local-skills-sources.md) 和 [图文 API 配置](docs/media-api.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
 
 前往 **[Gitee Releases 下载页面](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest)**，打开对应版本的附件列表，下载 Windows 安装包：
 

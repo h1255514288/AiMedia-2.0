@@ -85,7 +85,7 @@ function assertPortable(html, label) {
   assert(!/<(?:script|iframe)\b/i.test(html), `${label}: executable raw HTML`);
 }
 
-assert(templates.length >= 28, "At least 28 built-in templates must remain available");
+assert(templates.length >= 36, "At least 36 built-in templates must remain available");
 assert.equal(new Set(templates.map((template) => template.id)).size, templates.length,
   "Template IDs must be unique so selection and saved overrides remain stable");
 const byId = new Map(templates.map((template) => [template.id, template]));
@@ -110,7 +110,7 @@ const structuralKey = (template) => [
 ].join("/");
 const oldStructures = new Set(templates.filter((template) => /^t(?:[1-9]|1[0-2])$/.test(template.id)).map(structuralKey));
 const newStructures = new Set();
-for (let number = 13; number <= 28; number++) {
+for (let number = 13; number <= 36; number++) {
   const template = byId.get(`t${number}`);
   assert(template, `Missing new template t${number}`);
   const sample = samples[template.id];

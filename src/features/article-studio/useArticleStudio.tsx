@@ -3,6 +3,7 @@ import { Modal,message } from "@/components/shared/controls";
 import type { TemplateDesign } from "@/data/articleTemplates";
 import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
 import { templateVariables } from "@/utils/templatePresentation";
+import { loadStudioDraft, saveStudioDraft, type StudioImage } from "@/data/studioDraft";
 import type { ArticleHistoryItem,StoredBlock } from "@/data/localStore";
 import {
 addUsage,
@@ -97,18 +98,27 @@ export function useArticleStudio({
   onConsumePending,
   pendingEditArticle,
   onConsumePendingEdit,
+  pendingTemplate, onConsumePendingTemplate, pendingImage, onConsumePendingImage,
 }: {
   active?: boolean;
   pendingArticle?: { title: string; content: string; images?: string[] } | null;
   onConsumePending?: () => void;
   pendingEditArticle?: ArticleHistoryItem | null;
   onConsumePendingEdit?: () => void;
+  pendingTemplate?: string | null;
+  onConsumePendingTemplate?: () => void;
+  pendingImage?: StudioImage | null;
+  onConsumePendingImage?: () => void;
 } = {}) {
-  const [topic, setTopic] = useState("轻断食的正确打开方式，别再饿肚子了");
-  const [imgMode, setImgMode] = useState<"none" | "upload" | "auto">("auto");
+  const [initialDraft] = useState(loadStudioDraft);
+  const [topic, setTopic] = useState(initialDraft?.source || "");
+  const [coverOverride, setCoverOverride] = useState(initialDraft?.coverImageUrl || "");
+  const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || "");
+  const [draftSaveError, setDraftSaveError] = useState("");
+  const [imgMode, setImgMode] = useState<"none" | "upload" | "auto">(initialDraft?.pendingImages?.length ? "upload" : "auto");
   const [uploadImgs, setUploadImgs] = useState<
     Array<{ name: string; dataUrl: string }>
-  >([]);
+  >(initialDraft?.pendingImages || []);
   const [autoImgCount, setAutoImgCount] = useState(1);
   const [outline, setOutline] = useState("");
   const [flow, setFlow] = useState<
@@ -139,7 +149,7 @@ export function useArticleStudio({
   const [pushLoading, setPushLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(
-    null,
+    initialDraft?.historyId || null,
   );
   const [editValue, setEditValue] = useState("");
   const [anchorId, setAnchorId] = useState<string | null>(null);
@@ -148,7 +158,7 @@ export function useArticleStudio({
   const [libSelectedIds, setLibSelectedIds] = useState<string[]>([]);
   // 贴图模式
   const [contentType, setContentType] = useState<"article" | "sticker">(
-    "article",
+    initialDraft?.contentType || "article",
   );
   const [layoutMode, setLayoutModeState] = useState<"fixed" | "auto">(() =>
     localStorage.getItem("wangaohui:articleLayoutMode") === "fixed"
@@ -215,7 +225,7 @@ export function useArticleStudio({
   useEffect(()=>{
     if(generating&&generation.feedback.stage==='layout')setFlow({outline:'done',article:'done',layout:'active'});
   },[generating,generation.feedback.stage]);
-  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>((initialDraft?.blocks || []) as Block[]);
   const stickerTitleText = useMemo(
     () => blocks.find((b) => b.type === "title")?.text?.trim() || "",
     [blocks],
@@ -312,7 +322,7 @@ export function useArticleStudio({
     if (!active) return;
     void window.wangaohui?.skillsList?.().then((result) => {
       const writingList = (result.skills || []).filter(
-        (skill) => skill.type === "writing",
+        (skill) => skill.type === "writing" && (!skill.stage || skill.stage === "writing"),
       );
       const layoutList = (result.skills || []).filter(
         (skill) => skill.type === "layout",
@@ -328,13 +338,14 @@ export function useArticleStudio({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
+  const selectedLayoutTheme = layoutSkills.find(skill => skill.key === layoutSkillKey)?.themeId;
   const skillLayout = useMemo(
-    () => buildSkillInlineHtml(blocks),
-    [blocks],
+    () => buildSkillInlineHtml(blocks, { themeId: selectedLayoutTheme }),
+    [blocks, selectedLayoutTheme],
   );
   const outputArticleHtml = (sourceBlocks: Block[]) =>
     layoutMode === "auto"
-      ? buildSkillInlineHtml(sourceBlocks).html
+      ? buildSkillInlineHtml(sourceBlocks, { themeId: selectedLayoutTheme }).html
       : buildInlineHtml(
           sourceBlocks,
           effective,
@@ -342,6 +353,30 @@ export function useArticleStudio({
           liveOverrides,
         );
   const paperStyle = templateVariables(effective, currentAccent, liveOverrides);
+  useEffect(() => {
+    if (generating) return;
+    const timer = window.setTimeout(() => {
+      try {
+        setDraftSavedAt(saveStudioDraft({ source: topic, blocks: blocks as StoredBlock[], coverImageUrl: coverOverride, pendingImages: imgMode === "upload" ? uploadImgs : [], contentType, historyId: currentHistoryId }));
+        setDraftSaveError("");
+      } catch { setDraftSaveError("自动保存未完成，请保存历史作品或清理本机空间。"); }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [topic, blocks, coverOverride, uploadImgs, imgMode, contentType, currentHistoryId, generating]);
+  useEffect(() => {
+    if (!pendingTemplate) return;
+    if (allTemplates.some(template => template.id === pendingTemplate)) {
+      setTemplateId(pendingTemplate); setLayoutMode("fixed");
+    }
+    onConsumePendingTemplate?.();
+  }, [pendingTemplate]);
+  useEffect(() => {
+    if (!pendingImage) return;
+    if (pendingImage.usage === "cover") setCoverOverride(pendingImage.url);
+    else if (blocks.length) setBlocks(current => [...current, { id: newUid("b"), type: "image", src: pendingImage.url, text: pendingImage.caption }]);
+    else { setUploadImgs(current => [...current.slice(-2), { name: pendingImage.caption || "工作台图片", dataUrl: pendingImage.url }]); setImgMode("upload"); }
+    onConsumePendingImage?.();
+  }, [pendingImage]);
   const visibleTemplates = useMemo(() => {
     if (tplCat === "全部") return [...ARTICLE_TEMPLATES, ...customTemplates];
     if (tplCat === "收藏") {
@@ -475,6 +510,8 @@ export function useArticleStudio({
       serif: effective.serif,
       typography: effective.typography,
       tags: effective.tags,
+      platforms: effective.platforms,
+      source: effective.source,
     };
     persistCustomTemplates([...customTemplates, nt]);
     persistOverrides({
@@ -747,6 +784,8 @@ export function useArticleStudio({
   };
 
   const loadArticle = (h: ArticleHistoryItem) => {
+    if (blocks.length && currentHistoryId === h.id) return;
+    if (blocks.length) persistCurrentHistory();
     if (h.kind === "sticker") {
       loadSticker(h);
       return;
@@ -762,14 +801,13 @@ export function useArticleStudio({
         const loaded = (h.blocks as Block[]).map((b) =>
           b.type === "title"
             ? { ...b, text: normalizeTitleText(b.text || "") }
-            : b.text
-              ? { ...b, text: cleanLabelPrefix(b.text) }
-              : b,
+            : b,
         );
         return promoteFirstTitle(loaded);
       })(),
     );
     if (h.templateId) setTemplateId(h.templateId);
+    setCoverOverride(h.coverImageUrl || "");
     if (h.layoutMode) setLayoutMode(h.layoutMode);
     if (h.writingProfile) setWritingProfile(normalizeWritingProfile(h.writingProfile));
     if (h.wordCount !== undefined) {
@@ -840,6 +878,7 @@ export function useArticleStudio({
       templateId: template.id,
       layoutMode,
       html: payload.html,
+      coverImageUrl: coverOverride || undefined,
       kind: contentType === "sticker" ? "sticker" : "article",
       writingProfile: previous?.writingProfile || (contentType === "article" ? { ...writingProfile } : undefined),
       wordCount: previous?.wordCount ?? (contentType === "article" ? normalizeWordCount(words) : undefined),
@@ -1002,6 +1041,7 @@ export function useArticleStudio({
       html = payload.html;
       if (layoutMode === "auto") {
         coverImageUrl =
+          coverOverride ||
           (imgMode === "upload" && uploadImgs[0]?.dataUrl) ||
           (await pickArticleCover(`${title}\n${documentText(blocks)}`));
         if (!coverImageUrl) {
@@ -1009,7 +1049,7 @@ export function useArticleStudio({
           return;
         }
       } else {
-        coverImageUrl = html.match(/<img[^>]+src="([^"]+)"/)?.[1];
+        coverImageUrl = coverOverride || html.match(/<img[^>]+src="([^"]+)"/)?.[1];
       }
     }
     const pushHistoryId = persistCurrentHistory();
@@ -2181,7 +2221,7 @@ export function useArticleStudio({
       setFlow({ outline: "done", article: "done", layout: "active" });
       generation.progress("正文已完成，正在本地排版与配图，不再调用模型。");
       let imageWarning = "";
-      if (layoutMode !== "auto" && imgMode !== "none") {
+      if (imgMode === "upload" || layoutMode !== "auto" && imgMode !== "none") {
         try {
           finalBlocks = await attachImages(finalBlocks, outlineText);
         } catch (err) {
@@ -2213,6 +2253,7 @@ export function useArticleStudio({
         source: "studio",
         writingProfile: { ...writingProfile },
         wordCount: normalizeWordCount(words),
+        coverImageUrl: coverOverride || undefined,
         templateId: template.id,
         layoutMode,
         blocks: finalBlocks as unknown as StoredBlock[],
@@ -2296,6 +2337,7 @@ export function useArticleStudio({
   }, [pendingEditArticle]);
 
   return {
+    coverOverride, setCoverOverride, draftSavedAt, draftSaveError,
     removeAiText,
     adoptRemoveAi,
     contextHolder,

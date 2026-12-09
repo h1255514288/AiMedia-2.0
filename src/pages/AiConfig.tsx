@@ -10,6 +10,7 @@ import { AiProviderForm } from "@/features/ai-config/AiProviderForm";
 import { QuickAiConfigDialog } from "@/features/ai-config/QuickAiConfigDialog";
 import { AppUpdates } from "@/features/ai-config/AppUpdates";
 import { useAppUpdates } from "@/features/ai-config/useAppUpdates";
+import { MediaProviderPanel } from "@/features/ai-config/MediaProviderPanel";
 
 export default function AiConfig({ active }: { active: boolean }) {
   const config = useAiConfig(active);
@@ -84,6 +85,7 @@ export default function AiConfig({ active }: { active: boolean }) {
           </Card>
         </>
       )}
+      <MediaProviderPanel active={active} />
       <AppUpdates {...updates} />
       <QuickAiConfigDialog qiling={qiling} />
     </div>

@@ -104,6 +104,49 @@ interface AiResult {
   }>;
 }
 
+type MediaOperation = "generate" | "edit" | "analyze";
+type MediaApiProvider = "openai" | "custom";
+interface MediaServiceSettings {
+  provider: MediaApiProvider;
+  baseUrl: string;
+  model: string;
+  auth: "bearer" | "none";
+  timeout: number;
+}
+interface MediaServiceInfo extends MediaServiceSettings {
+  hasApiKey: boolean;
+  configured: boolean;
+}
+interface MediaConfigResult {
+  ok: boolean;
+  error?: string;
+  operations?: Record<MediaOperation, MediaServiceInfo>;
+}
+interface MediaConfigPayload extends MediaServiceSettings {
+  operation: MediaOperation;
+  apiKey?: string;
+  clearApiKey?: boolean;
+}
+interface MediaRunPayload {
+  requestId: string;
+  operation: MediaOperation;
+  prompt: string;
+  images?: string[];
+  size?: string;
+  confirmed: boolean;
+}
+interface MediaRunResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  retryable?: boolean;
+  provider?: MediaApiProvider;
+  model?: string;
+  operation?: MediaOperation;
+  images?: Array<{ url: string; caption: string }>;
+  text?: string;
+}
+
 interface ArticleGenerationPayload {
   sourceText: string;
   requestId?: string;
@@ -158,6 +201,12 @@ interface InstalledSkill {
   sourceUrl?: string;
   sha256?: string;
   installedAt?: string;
+  stage?: "writing" | "layout" | "media" | "review";
+  themeId?: string;
+  sourceName?: string;
+  sourceCommit?: string;
+  license?: string;
+  bundled?: boolean;
 }
 
 interface SkillListResult {
@@ -272,12 +321,19 @@ interface Window {
       }) => void,
     ) => () => void;
     generateArticle: (payload: ArticleGenerationPayload) => Promise<AiResult>;
+    mediaConfigRead: () => Promise<MediaConfigResult>;
+    mediaConfigSave: (payload: MediaConfigPayload) => Promise<MediaConfigResult>;
+    mediaRun: (payload: MediaRunPayload) => Promise<MediaRunResult>;
+    mediaCancel: (payload: { requestId: string }) => Promise<{ ok: boolean; error?: string }>;
     winMinimize: () => Promise<void>;
     winMaximize: () => Promise<void>;
     winClose: () => Promise<void>;
     appVersion: () => Promise<string>;
     skillsList: () => Promise<SkillListResult>;
     skillsReadRules: (payload: { key?: string }) => Promise<{ ok: boolean; rules: string }>;
+    skillsRead: (payload: { key: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; content?: string; references?: { path: string; content: string }[]; error?: string }>;
+    skillsSaveCopy: (payload: { key: string; content: string; name?: string; themeId?: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; error?: string }>;
+    skillsRestore: (payload: { key: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; error?: string }>;
     skillsCheck: () => Promise<SkillListResult & { results?: unknown[]; skipped?: boolean }>;
     skillsImportZip: () => Promise<{ ok: boolean; canceled?: boolean; skill?: InstalledSkill; error?: string }>;
     skillsOpenDir: () => Promise<{ ok: boolean; error?: string }>;

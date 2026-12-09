@@ -43,21 +43,21 @@
 /* 色号契约（与 ai-media-api 对齐）：浅色用冷灰画布 + 白色内容面，
    边框只保留两类——border 用于结构分区，border-strong 用于可交互边界。 */
 :root {
-  --background: #f5f7fa;
-  --foreground: #18202d;
+  --background: #f6f7f9;
+  --foreground: #202b34;
   --card: #ffffff;
-  --surface-subtle: #fafbfd;
+  --surface-subtle: #fbfcfb;
   --popover: #ffffff;
-  --primary: #2457d6;
-  --muted: #e9edf3;
-  --muted-foreground: #526075;
-  --accent-soft: #e8eeff;
-  --accent-foreground: #214daf;
-  --border: #e3e8ef;
-  --border-subtle: #eef1f6;
-  --border-strong: #cbd3df;
+  --primary: #18735c;
+  --muted: #edf1ef;
+  --muted-foreground: #687671;
+  --accent-soft: #e7f3ed;
+  --accent-foreground: #14654f;
+  --border: #e3e8e7;
+  --border-subtle: #eef1ef;
+  --border-strong: #cad7cf;
   --radius: 10px;
-  --accent: #2457d6;
+  --accent: #18735c;
   /* 状态色：与 .ui-tag / .ui-alert 既有色号同源，供 Tailwind 语义类（text-success 等）复用 */
   --success: #18734c;
   --success-soft: #edf8f2;

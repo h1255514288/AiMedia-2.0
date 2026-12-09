@@ -426,30 +426,16 @@ export function isTitleDuplicate(text: string, title: string): boolean {
 }
 
 export function promoteFirstTitle(blocks: Block[]): Block[] {
+  // A supplied title is authoritative. Short opening paragraphs are still body text.
+  if (blocks.some(block => block.type === "title" && normalizeTitleText(block.text || ""))) return blocks;
   const idx = blocks.findIndex((b) => b.type === "p");
   if (idx < 0) return blocks;
   const first = normalizeTitleText(blocks[idx].text || "");
   if (!first || first.length > 60 || /[。！？!?]$/.test(first)) return blocks;
   const tIdx = blocks.findIndex((b) => b.type === "title");
-  const cur = tIdx >= 0 ? normalizeTitleText(blocks[tIdx].text || "") : "";
-  const useAsTitle = first !== cur;
-  let next: Block[] = blocks;
-  if (useAsTitle) {
-    const titleBlock: Block =
-      tIdx >= 0
-        ? { ...blocks[tIdx], text: first }
-        : { id: `b${uid++}`, type: "title", text: first };
-    next =
-      tIdx >= 0
-        ? blocks.map((b, i) => (i === tIdx ? titleBlock : b))
-        : [titleBlock, ...blocks];
-  }
-  const tt = useAsTitle ? first : cur;
-  return tt
-    ? next.filter(
-        (b) => b.type === "title" || !isTitleDuplicate(b.text || "", tt),
-      )
-    : next;
+  const titleBlock: Block = tIdx >= 0 ? { ...blocks[tIdx], text: first } : { ...blocks[idx], type: "title", text: first };
+  if (tIdx < 0) return blocks.map((block, index) => index === idx ? titleBlock : block);
+  return blocks.flatMap((block, index) => index === idx ? [] : [index === tIdx ? titleBlock : block]);
 }
 
 export function cleanLabelPrefix(s: string): string {

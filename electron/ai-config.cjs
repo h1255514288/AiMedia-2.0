@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { chatUrl } = require("./ai-client.cjs");
 const { BASE, CHAT_PATH, isQilingUrl } = require("./qiling-api.cjs");
+const { OPERATIONS: MEDIA_OPERATIONS, DEFAULT_MEDIA_SETTINGS, normalizeMediaSettings } = require("./media-client.cjs");
 const {
   DEFAULT_OUTPUT_TOKENS,
   DEFAULT_FEE_LIMIT,
@@ -35,6 +36,9 @@ const SECRET_FIELDS = [
   "youdaoSecret",
   "imageApiKey",
   "qilingKey",
+  "mediaGenerateKey",
+  "mediaEditKey",
+  "mediaAnalyzeKey",
 ];
 function legacy() {
   const out = {};
@@ -372,7 +376,42 @@ function testConfig(payload) {
     AI_API_KEY: key,
   };
 }
+const mediaSecretField = (operation) => `media${operation[0].toUpperCase()}${operation.slice(1)}Key`;
+function mediaPublicConfig() {
+  const settings = readSettings();
+  const stored = readStored();
+  return {
+    ok: true,
+    operations: Object.fromEntries(MEDIA_OPERATIONS.map((operation) => {
+      const value = { ...DEFAULT_MEDIA_SETTINGS, ...settings.mediaOperations?.[operation] };
+      const hasApiKey = !!stored?.secrets[mediaSecretField(operation)];
+      return [operation, { ...value, hasApiKey, configured: !!(value.baseUrl && value.model && (value.auth === "none" || hasApiKey)) }];
+    })),
+  };
+}
+function saveMediaConfig(payload = {}) {
+  const operation = payload.operation;
+  if (!MEDIA_OPERATIONS.includes(operation)) throw Error("图片服务操作类型不正确");
+  const current = readSettings();
+  const next = normalizeMediaSettings(payload);
+  const secrets = getSecrets();
+  const secretField = mediaSecretField(operation);
+  if (payload.clearApiKey === true) secrets[secretField] = "";
+  if (typeof payload.apiKey === "string" && payload.apiKey.trim())
+    secrets[secretField] = text(payload.apiKey, "图片 API Key", 10000);
+  if (next.baseUrl && next.auth === "bearer" && !secrets[secretField] && payload.clearApiKey !== true) throw Error("请填写图片服务的独立 API Key");
+  persist({ ...current, mediaOperations: { ...current.mediaOperations, [operation]: next } }, secrets);
+  return mediaPublicConfig();
+}
+function mediaRuntimeConfig(operation) {
+  if (!MEDIA_OPERATIONS.includes(operation)) throw Error("图片服务操作类型不正确");
+  const settings = readSettings();
+  return { settings: { ...DEFAULT_MEDIA_SETTINGS, ...settings.mediaOperations?.[operation] }, apiKey: getSecrets()[mediaSecretField(operation)] || "" };
+}
 module.exports = {
+  mediaPublicConfig,
+  saveMediaConfig,
+  mediaRuntimeConfig,
   publicConfig,
   saveConfig,
   runtimeConfig,

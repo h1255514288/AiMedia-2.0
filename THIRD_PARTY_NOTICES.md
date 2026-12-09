@@ -10,3 +10,15 @@
 - 安装包附带对应字体许可，位置为 Resources/licenses/SmileySans-OFL.txt。
 
 项目使用 shadcn/ui（MIT）、Radix UI（MIT）、React（MIT）及 Electron（MIT）。品牌图形与其他素材的权利不因第三方软件许可证而改变。
+
+## 本地 Skill 改编
+
+本地规则参考并改编了以下 MIT 项目的部分写作、格式与图文规划原则：
+
+- cl-victor1/wechat-article-workflow-skill
+- JimLiu/baoyu-skills
+- OneFav/wechat-article-formatter-workflow
+
+固定来源版本与改编范围见 `skills/manifest.json`、各 Skill 的 `SOURCES.md` 及 `docs/local-skills-sources.md`。完整上游 MIT 许可位于各改编目录的 `LICENSE.upstream.txt` 和 `skills/licenses/`，随 `skills/**/*` 打包。原创新增及本地改编部分沿用本仓库 Apache-2.0 许可，原始许可声明保留。
+
+doocs/md、Markdown Nice、Ghost、Gutenberg 和 Outline 用于公开产品及排版研究，本轮没有复制它们的源代码、主题 CSS、商标或图文素材。其具体许可证及使用边界见 `docs/layout-research.md`。

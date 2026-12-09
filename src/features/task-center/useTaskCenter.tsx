@@ -672,6 +672,8 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
     const presentation = t.layoutMode === "auto"
       ? null
       : resolveArticleTemplate(t.templateId, t.accent);
+    const localSkills = t.layoutMode === "auto" ? await window.wangaohui?.skillsList?.() : null;
+    const layoutTheme = localSkills?.skills?.find(skill => skill.key === t.layoutSkillKey && skill.type === 'layout')?.themeId;
     sourceText = sanitizeSourceText(sourceText);
     if (looksLikePrompt(sourceText)) {
       throw new Error(
@@ -738,7 +740,7 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
     }
     const html =
       t.layoutMode === "auto"
-        ? buildSkillInlineHtml(blocks).html
+        ? buildSkillInlineHtml(blocks, { themeId: layoutTheme }).html
         : buildInlineHtml(
             blocks.filter((b) => b.type !== "title") as never[],
             presentation!.template,

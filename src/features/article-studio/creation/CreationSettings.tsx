@@ -146,7 +146,7 @@ export function CreationSettings() {
         <div className="creation-field-row">
           <Switch checked={useWritingSkill} onChange={setUseWritingSkill} />
           <span className="text-xs text-muted-foreground">
-            使用公众号写作 Skill 规则
+            使用本地写作 Skill 规则
           </span>
         </div>
         {contentType === "article" && useWritingSkill && (
@@ -169,7 +169,7 @@ export function CreationSettings() {
           <div className="creation-field-row">
             <Switch checked={searchEnrich} onChange={setSearchEnrich} />
             <span className="text-xs text-muted-foreground">
-              生成前搜索并补充事件背景、关键数据和最新进展
+              器灵付费接口；按需补充背景与来源，结果仍需核实
             </span>
           </div>
         </div>
