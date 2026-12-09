@@ -36,6 +36,7 @@ jobs:
       - run: npm run check:workflow
       - run: npm run check:studio-state
       - run: npm run check:local-test-policy
+      - run: npm run check:nsis-template
       - run: npm run check:wechat-publish
       - run: npm run check:research
       - run: npm run check:structure

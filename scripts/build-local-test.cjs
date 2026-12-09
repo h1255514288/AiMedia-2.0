@@ -3,6 +3,7 @@
 const { build, Platform, Arch } = require("electron-builder");
 const path = require("node:path");
 const pkg = require("../package.json");
+require("./fix-nsis-template.cjs").applyPatch();
 
 // A separate installer identity and profile keep local acceptance testing isolated.
 process.env.CSC_IDENTITY_AUTO_DISCOVERY = "false";

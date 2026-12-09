@@ -143,18 +143,24 @@ async function copySkill(source, scope, fallback = {}) {
   const temp = `${destination}.${process.pid}.new`;
   await fsp.rm(temp, { recursive: true, force: true });
   await fsp.mkdir(path.dirname(destination), { recursive: true });
-  await fsp.cp(source, temp, {
-    recursive: true,
-    filter: (src) => {
-      const rel = path.relative(source, src);
-      if (!rel) return true;
-      const first = rel.split(path.sep)[0];
-      if ([".git", "node_modules", "scripts", "__pycache__"].includes(first)) {
-        return false;
-      }
-      return !/\.(?:exe|dll|bat|cmd|ps1|py|pyc|sh)$/i.test(rel);
-    },
-  });
+  // fs.cp uses Node's internal opendir, which cannot traverse app.asar.
+  // These public fs operations are patched by Electron for both ASAR and disk.
+  const copyDirectory = async (directory, target) => {
+    await fsp.mkdir(target, { recursive: true });
+    for (const name of await fsp.readdir(directory)) {
+      const file = path.join(directory, name);
+      const relative = path.relative(source, file);
+      const first = relative.split(path.sep)[0];
+      if ([".git", "node_modules", "scripts", "__pycache__"].includes(first) ||
+        /\.(?:exe|dll|bat|cmd|ps1|py|pyc|sh)$/i.test(relative)) continue;
+      const stat = await fsp.lstat(file);
+      if (stat.isSymbolicLink()) throw Error("Skill 不允许包含符号链接");
+      const output = path.join(target, name);
+      if (stat.isDirectory()) await copyDirectory(file, output);
+      else if (stat.isFile()) await fsp.writeFile(output, await fsp.readFile(file));
+    }
+  };
+  await copyDirectory(source, temp);
   await fsp.rm(destination, { recursive: true, force: true });
   await fsp.rename(temp, destination);
   const installed = parseSkillInfo(destination, { ...fallback, id: info.id });

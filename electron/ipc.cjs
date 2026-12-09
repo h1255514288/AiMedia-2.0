@@ -47,7 +47,8 @@ function decodeTextFile(buffer) {
   }
 }
 
-const IMAGEHOST_CONFIG = path.join(__dirname, '..', 'config', 'imagehost.json');
+const LEGACY_IMAGEHOST_CONFIG = path.join(__dirname, '..', 'config', 'imagehost.json');
+const imageHostConfigPath = () => path.join(app.getPath('userData'), 'imagehost.json');
 const readAiConfig = aiConfig.runtimeConfig;
 
 function registerIpc() {
@@ -209,7 +210,9 @@ function registerIpc() {
   });
   ipcMain.handle('read-imagehost-config', () => {
     try {
-      const config = JSON.parse(fs.readFileSync(IMAGEHOST_CONFIG, 'utf8'));
+      const currentPath = imageHostConfigPath();
+      const sourcePath = fs.existsSync(currentPath) ? currentPath : LEGACY_IMAGEHOST_CONFIG;
+      const config = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
       return { ok: true, config: config || {} };
     } catch {
       return { ok: true, config: {} };
@@ -217,8 +220,9 @@ function registerIpc() {
   });
   ipcMain.handle('save-imagehost-config', (_e, payload) => {
     try {
-      fs.mkdirSync(path.dirname(IMAGEHOST_CONFIG), { recursive: true });
-      fs.writeFileSync(IMAGEHOST_CONFIG, JSON.stringify(payload || {}, null, 2), 'utf8');
+      const configPath = imageHostConfigPath();
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(configPath, JSON.stringify(payload || {}, null, 2), 'utf8');
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String(err && err.message ? err.message : err) };

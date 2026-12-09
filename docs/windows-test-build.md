@@ -37,6 +37,7 @@ npm run dist:win:test
 npm run check:local-test-policy
 node scripts/verify-package.cjs release-test/win-unpacked/resources/app.asar
 npm run check:packaged
+npm run check:packaged-all
 ```
 
 `check:packaged` 启动实际 EXE，读取打包后的 `file://` 页面与真实 preload/IPC，不依赖 Vite 或模拟桥接。它检查版本、禁用更新、8 套 Skills 及参考、主要页面、36 套模板预览、任务与草稿恢复、图片落盘，以及通过本机 HTTP 图库服务完成鉴权、采集、导入和图文处理入口。
@@ -50,3 +51,15 @@ node scripts/packaged-smoke-check.cjs E:\test-install\aimedia-test.exe
 ```
 
 `--wgh-hidden-test` 仅对本地测试包启用离屏渲染，不改变日常打开测试版或普通版的显示方式。测试产物及私有目录不提交到仓库。
+
+更完整的检查覆盖 37 组实际程序流程，范围与外部依赖见[完整功能验收](full-function-testing.md)。
+
+## 首次安装路径修复
+
+本轮真实首装复测遇到 `System.dll + 0x1581 / 0xc0000005` 崩溃，匹配上游 [issue #10296](https://github.com/electron-userland/electron-builder/issues/10296)。原模板以固定宽度读取 `SHGetKnownFolderPath` 返回的短字符串，可能越界访问。
+
+`scripts/fix-nsis-template.cjs` 采用上游 [PR #9769](https://github.com/electron-userland/electron-builder/pull/9769) 的 `lstrcpynW` 有界复制及寄存器/内存释放处理，仅更新已核对的构建依赖模板。`postinstall`、普通 Windows 构建和测试包构建都会应用补丁；重复执行不会叠加，未知模板变更会停止构建。MIT 许可保存在 `docs/licenses/electron-builder-MIT.txt`，也进入安装包的许可目录。
+
+```powershell
+npm run check:nsis-template
+```

@@ -1,4 +1,5 @@
 const { app, BrowserWindow } = require("electron");
+app.disableHardwareAcceleration();
 const fs = require("fs"),
   path = require("path"),
   assert = require("assert/strict");
@@ -15,6 +16,17 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   let win,
     code = 0;
+  const screenshot = async (name) => {
+    if (!win || win.isDestroyed()) throw Error("Screenshot window is unavailable");
+    let timer;
+    try {
+      const image = await Promise.race([
+        win.capturePage(),
+        new Promise((_resolve, reject) => { timer = setTimeout(() => reject(Error("Screenshot timed out: " + name)), 5000); }),
+      ]);
+      fs.writeFileSync(path.join(out, name + ".png"), image.toPNG());
+    } finally { clearTimeout(timer); }
+  };
   try {
     win = new BrowserWindow({
       width: 1280,
@@ -23,6 +35,7 @@ app.whenReady().then(async () => {
       webPreferences: {
         partition: "qiling-ui-" + Date.now(),
         backgroundThrottling: false,
+        offscreen: true,
       },
     });
     const errors = [];
@@ -64,7 +77,8 @@ app.whenReady().then(async () => {
       "http://127.0.0.1:5173/scripts/ui-test/" + name + ".html",
     );
     await wait(700);
-    assert(await js(`document.querySelectorAll('input').length===3`));
+    assert(await js(`(()=>{const card=document.querySelector('input[aria-label="接口地址"]')?.closest('[data-slot="card"]');if(!card)return false;const fields=[...card.querySelectorAll('input')];return fields.length===3&&['接口地址','模型名称','API Key'].every(label=>fields.some(field=>field.getAttribute('aria-label')===label));})()`), "text model card contains exactly the three manual fields");
+    assert(await js(`(()=>{const text=document.querySelector('input[aria-label="接口地址"]')?.closest('[data-slot="card"]');const media=document.querySelector('[data-media-config]');return !!text&&!!media&&text!==media&&!text.contains(media)&&!media.contains(text);})()`), "independent image configuration panel is present");
     await click("一键授权");
     assert((await js("document.body.innerText")).includes("系统浏览器"));
     await click("取消等待");
@@ -150,12 +164,12 @@ app.whenReady().then(async () => {
     await click("默认");
     await click("保存模型与设置");
     assert.equal(await js("window.__config.qilingThinkingMode"), "", "default clears a previously saved explicit mode");
-    await win.capturePage().then((img) => fs.writeFileSync(path.join(out, "thinking-mode.png"), img.toPNG()));
+    await screenshot("thinking-mode");
     for (const [width,height] of [[1024,768],[1280,800],[1440,900]]) {
       win.setSize(width,height);await wait(120);
       await js('window.scrollTo(0,0)');await wait(80);
       assert(await js(`document.documentElement.scrollWidth <= innerWidth+1`), "configuration fits window width");
-      await win.capturePage().then((img) => fs.writeFileSync(path.join(out, `qiling-panel-${width}.png`), img.toPNG()));
+      await screenshot(`qiling-panel-${width}`);
     }
     await click("编辑页");
     await wait(200);
@@ -199,11 +213,7 @@ app.whenReady().then(async () => {
       ),
       "changed document requires explicit confirmation",
     );
-    await win
-      .capturePage()
-      .then((img) =>
-        fs.writeFileSync(path.join(out, "candidate.png"), img.toPNG()),
-      );
+    await screenshot("candidate");
     await js(`document.querySelector('[role=dialog] [role=checkbox]').click()`);
     await wait(100);
     await click("采用候选");
@@ -232,14 +242,7 @@ app.whenReady().then(async () => {
       await click("器灵服务");
       await wait(100);
       assert(await js("document.documentElement.scrollWidth<=innerWidth+2"));
-      await win
-        .capturePage()
-        .then((img) =>
-          fs.writeFileSync(
-            path.join(out, "config-" + width + ".png"),
-            img.toPNG(),
-          ),
-        );
+      await screenshot("config-" + width);
     }
     assert.equal(
       await js(
@@ -255,19 +258,19 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error(error);
     code = 1;
-    if (win) {
-      console.log(
-        await win.webContents.executeJavaScript("document.body.innerText"),
-      );
-      await win
-        .capturePage()
-        .then((img) =>
-          fs.writeFileSync(path.join(out, "failure.png"), img.toPNG()),
-        );
+    if (win && !win.isDestroyed()) {
+      try { console.log(await win.webContents.executeJavaScript("document.body.innerText")); }
+      catch (diagnosticError) { console.warn("Failure text unavailable:", diagnosticError.message); }
+      try { await screenshot("failure"); }
+      catch (captureError) { console.warn("Failure screenshot unavailable:", captureError.message); }
     }
   } finally {
-    for (const ext of ["tsx", "html"])
-      fs.rmSync(file + "." + ext, { force: true });
-    app.exit(code);
+    try {
+      if (win && !win.isDestroyed()) win.destroy();
+      for (const ext of ["tsx", "html"]) {
+        try { fs.rmSync(file + "." + ext, { force: true }); }
+        catch (cleanupError) { console.warn("Fixture cleanup incomplete:", cleanupError.code || cleanupError.message); }
+      }
+    } finally { app.exit(code); }
   }
 });

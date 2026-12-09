@@ -361,19 +361,17 @@ app.whenReady().then(async () => {
     await click("AI 配置");
     assert(
       await js(
-        `document.querySelectorAll('.ai-config-page input').length === 3`,
+        `(()=>{const card=document.querySelector('input[aria-label="接口地址"]')?.closest('[data-slot="card"]');if(!card)return false;const fields=[...card.querySelectorAll('input')];return fields.length===3&&['接口地址','模型名称','API Key'].every(label=>fields.some(field=>field.getAttribute('aria-label')===label));})()`,
       ),
-      "only three manual text fields",
+      "text model card contains exactly the three manual text fields",
     );
     assert(
-      await js(`!document.querySelector('.ai-config-page [role=combobox]')`),
-      "no provider presets",
+      await js(`(()=>{const card=document.querySelector('input[aria-label="接口地址"]')?.closest('[data-slot="card"]');return !!card&&!card.querySelector('[role=combobox]');})()`),
+      "text model card has no provider presets",
     );
     assert(
-      !(
-        await js(`document.querySelector('.ai-config-page').innerText`)
-      ).includes("图片生成"),
-      "no image configuration",
+      await js(`(()=>{const text=document.querySelector('input[aria-label="接口地址"]')?.closest('[data-slot="card"]');const media=document.querySelector('[data-media-config]');return !!text&&!!media&&text!==media&&!text.contains(media)&&!media.contains(text)&&!!media.querySelector('[aria-label="图片接口地址"]')&&!!media.querySelector('[aria-label="图片配置处理能力"]');})()`),
+      "image configuration has an independent panel separate from the manual text model card",
     );
     assert.equal(
       await js(`document.querySelector('input[aria-label="接口地址"]').value`),
@@ -541,22 +539,48 @@ app.whenReady().then(async () => {
     }
     assert.deepEqual(diagnostics, []);
     console.log(
-      "PASS: encrypted local configuration, validation, blank key retention, manual text-only form, custom endpoint errors, one-call Chinese generation and local formatting, real IPC, vision/images, navigation persistence, authorization waiting dialog, three window sizes.",
+      "PASS: encrypted local configuration, validation, blank key retention, separate manual text/media forms, custom endpoint errors, one-call Chinese generation and local formatting, real IPC, vision/images, navigation persistence, authorization waiting dialog, three window sizes.",
     );
   } catch (error) {
+    exitCode = 1;
     console.error(error);
-    if (win)
+    if (win && !win.isDestroyed())
       await win
         .capturePage()
         .then((img) =>
           fs.writeFileSync(path.join(out, "failure.png"), img.toPNG()),
-        );
-    exitCode = 1;
+        ).catch((captureError) => console.warn("Failure screenshot unavailable:", captureError.code || captureError.message));
   } finally {
-    server.close();
-    for (const ext of ["html", "tsx"])
-      fs.rmSync(fixturePath + "." + ext, { force: true });
-    fs.rmSync(temporary, { recursive: true, force: true });
-    app.exit(exitCode);
+    try {
+      if (win && !win.isDestroyed()) {
+        const testSession = win.webContents.session;
+        win.destroy();
+        testSession.flushStorageData();
+      }
+    } catch (cleanupError) {
+      console.warn("Window/session cleanup incomplete:", cleanupError.code || cleanupError.message);
+    }
+    try { server.close(); }
+    catch (cleanupError) { console.warn("Fixture server cleanup incomplete:", cleanupError.code || cleanupError.message); }
+    for (const ext of ["html", "tsx"]) {
+      try { fs.rmSync(fixturePath + "." + ext, { force: true }); }
+      catch (cleanupError) { console.warn("Fixture file cleanup incomplete:", cleanupError.code || cleanupError.message); }
+    }
+    try {
+      // Resolve the actual directory before recursive removal; never clean an
+      // unrelated profile, a symlink target, or the temporary root itself.
+      const intendedRoot = fs.realpathSync(os.tmpdir());
+      const target = fs.realpathSync(temporary);
+      assert.equal(path.dirname(target), intendedRoot, "Cleanup target must remain directly inside the test temporary root");
+      assert(path.basename(target).startsWith("wangaohui-ai-check-"), "Cleanup target must have the mkdtemp test prefix");
+      assert(!fs.lstatSync(temporary).isSymbolicLink(), "Cleanup target must not be a symlink");
+      fs.rmSync(target, { recursive: true, force: true });
+    } catch (cleanupError) {
+      // On Windows Chromium may keep LevelDB files open until process exit.
+      // Retaining this isolated fixture must not hide the assertion or hang CI.
+      console.warn("Temporary test profile retained:", cleanupError.code || cleanupError.message);
+    } finally {
+      app.exit(exitCode);
+    }
   }
 });

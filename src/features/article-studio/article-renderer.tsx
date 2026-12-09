@@ -126,6 +126,7 @@ export function InlineEditable({
     if (ref.current && ref.current.textContent !== initial) {
       ref.current.textContent = initial;
     }
+    ref.current?.focus();
     // 只在挂载时写入初始内容，避免输入时光标跳动
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
