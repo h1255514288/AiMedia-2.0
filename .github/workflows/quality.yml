@@ -35,6 +35,7 @@ jobs:
       - run: npm run check:media
       - run: npm run check:workflow
       - run: npm run check:studio-state
+      - run: npm run check:wechat-publish
       - name: Check creation and template interactions with mocked services
         shell: bash
         run: |

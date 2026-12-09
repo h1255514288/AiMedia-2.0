@@ -26,6 +26,8 @@
 
 这些是核查日可读的官方说明，帮助页的图片尺寸和旧后台路径可能随产品演进而改变，不把旧尺寸示例固化为本项目唯一裁图规则。新模板字号 16–18px、行高约 1.85–2.1 是本项目阅读设计；本地“标题超过30字、段落超过300字、正文少于200字”的提示也都是编辑建议，不是微信官方上限。
 
+补充核查：以上64字来自网页编辑帮助。新的[官方新增草稿 API](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_draft_add.html)写的是标题不超过32字、HTML少于2万字符且小于1M，外部图片 URL 将被过滤；[官方正文图上传接口](https://developers.weixin.qq.com/doc/subscription/api/material/permanent/api_uploadimage.html)要求 jpg/png、1MB以下。必须区分网页编辑与官方 API 的能力配置。现有发布代码使用网页登录会话路径，尚未实现官方 API 适配器；完整的渠道规则和自动化设计见[按模板创作与自动化方案](template-content-automation.md)。
+
 ### 头条号
 
 实查[头条号官方入口](https://mp.toutiao.com/)（返回 `/profile_v4/`）、[图文发布入口](https://mp.toutiao.com/profile_v4/graphic/publish)及公开 `/profile_v4/faq` 路径。无登录的 HTML 主要是应用加载壳，`/faq` 返回同一应用壳，不能据此宣称已读到具体排版规则。官方应用脚本引用了字节[帮助中心组件入口](https://helpdesk.bytedance.com/sites/standalone/helpcenter_pc/)，它是服务组件而非可引用的某篇头条排版规范。此次未得到可公开核实的头条字号、行距、标题字数硬限制，因而没有编造这些数值或把第三方营销文章当官方要求。

@@ -14,6 +14,7 @@
     "check:creation": "electron scripts/creation-check.cjs",
     "check:history": "electron scripts/history-check.cjs",
     "check:publish": "electron scripts/publish-check.cjs",
+    "check:wechat-publish": "node scripts/wechat-publish-check.cjs",
     "check:task-controls": "electron scripts/task-controls-check.cjs",
     "check:ai": "electron scripts/ai-config-check.cjs",
     "check:qiling": "electron scripts/qiling-check.cjs",

@@ -1140,6 +1140,22 @@ async function resolveImageSource(src) {
   return { buf, contentType };
 }
 
+function isWechatCdnImage(src) {
+  try {
+    const value = String(src || '').trim();
+    const url = new URL(value.startsWith('//') ? `https:${value}` : value);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password &&
+      /^mmbiz\.(?:qpic|qlogo)\.(?:cn|com)$/i.test(url.hostname);
+  } catch { return false; }
+}
+
+function imageTransferError(error) {
+  return String(error?.message || error || '图片上传失败')
+    .replace(/data:[^\s"'<>]+/gi, '[图片内容]')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[图片地址]')
+    .slice(0, 180);
+}
+
 async function uploadImageToCdn(token, state, src, referer, retried = false) {
   const { buf, contentType } = await resolveImageSource(src);
   const ext = (contentType.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('png', 'png');
@@ -1168,7 +1184,7 @@ async function uploadImageToCdn(token, state, src, referer, retried = false) {
   });
   const result = r.data;
   const urlValue = result?.url || result?.cdn_url || result?.data?.url || '';
-  if (result?.base_resp?.ret !== 0 || !urlValue) {
+  if (result?.base_resp?.ret !== 0 || !isWechatCdnImage(urlValue)) {
     const isSessionError =
       result?.base_resp?.ret === 200003 ||
       /invalid session/i.test(result?.base_resp?.err_msg || '');
@@ -1187,14 +1203,10 @@ async function uploadImageToCdn(token, state, src, referer, retried = false) {
       }
       return uploadImageToCdn(token, state, src, referer, true);
     }
-    console.log('[wechatMp] uploadImageToCdn failed:', JSON.stringify(result || r.text || '').slice(0, 400));
-    console.log(
-      `[wechatMp] uploadImageToCdn failed context: token=${token} cookiesLen=${String(state.value).length}`,
-    );
-    const detail = JSON.stringify(result || {}).slice(0, 120);
-    throw new Error(
-      `${result?.base_resp?.err_msg || result?.msg || '图片上传失败'}${detail ? `：${detail}` : ''}`,
-    );
+    const detail = imageTransferError(result?.base_resp?.err_msg || result?.msg ||
+      (result?.base_resp?.ret === 0 ? '上传接口未返回有效的微信 CDN 图片地址' : '图片上传失败'));
+    console.warn(`[wechatMp] 图片上传失败：${detail}`);
+    throw new Error(detail);
   }
   return { url: urlValue, fileId: String(result?.file_id || result?.fileId || '') };
 }
@@ -1205,8 +1217,8 @@ async function uploadContentImages(token, state, html, referer) {
     if (!srcs.includes(m[1])) srcs.push(m[1]);
   }
   const map = new Map();
-  for (const src of srcs) {
-    if (/mmbiz\.(qpic|qlogo)\.(cn|com)/i.test(src)) {
+  for (const [index, src] of srcs.entries()) {
+    if (isWechatCdnImage(src)) {
       map.set(src, src);
       continue;
     }
@@ -1214,8 +1226,7 @@ async function uploadContentImages(token, state, html, referer) {
       const up = await uploadImageToCdn(token, state, src, referer);
       map.set(src, up.url);
     } catch (err) {
-      if (/^data:/i.test(src)) throw err;
-      console.warn(`[wechatMp] content image upload failed, keep original: ${err.message}`);
+      throw new Error(`正文第 ${index + 1} 张图片转存微信失败：${imageTransferError(err)}；已中止保存草稿和发布，请检查图片后重试`);
     }
   }
   return String(html || '').replace(/<img([^>]+)src=["']([^"']+)["']/gi, (all, attrs, src) => {
@@ -1348,7 +1359,7 @@ async function createDraft(token, cookies, fingerprint, opts) {
         const up = await uploadImageToCdn(token, state, img, referer);
         if (up.url) uploaded.push({ url: up.url, fileId: up.fileId || '' });
       } catch (err) {
-        console.warn(`[wechatMp] 贴图图片上传失败：${err.message}`);
+        return { success: false, error: `贴图第 ${uploaded.length + 1} 张图片上传失败：${imageTransferError(err)}；已中止保存草稿和发布，未提交缺图内容`, errorCode: 'WECHAT_IMAGE_UPLOAD_FAILED' };
       }
     }
     if (!uploaded.length) {
@@ -1417,18 +1428,17 @@ async function createDraft(token, cookies, fingerprint, opts) {
     try {
       html = await uploadContentImages(token, state, html, referer);
     } catch (err) {
-      console.warn(`[wechatMp] 正文图片上传失败，继续使用原图：${err.message}`);
+      return { success: false, error: err.message, errorCode: 'WECHAT_IMAGE_UPLOAD_FAILED' };
     }
   }
   if (cover) {
-    if (!/mmbiz\.(qpic|qlogo)\.(cn|com)/i.test(cover)) {
+    if (!isWechatCdnImage(cover)) {
       try {
         const up = await uploadImageToCdn(token, state, cover, referer);
         cover = up.url;
         fileId = up.fileId;
       } catch (err) {
-        console.warn(`[wechatMp] 封面上传失败，回退原地址：${err.message}`);
-        if (/^data:/i.test(cover)) cover = '';
+        return { success: false, error: `封面转存微信失败：${imageTransferError(err)}；已中止保存草稿和发布，请检查封面后重试`, errorCode: 'WECHAT_IMAGE_UPLOAD_FAILED' };
       }
     }
   }
@@ -1498,16 +1508,15 @@ async function updateDraft(token, cookies, fingerprint, appmsgid, dataSeq, opts 
     html = normalizeWechatContentHtml(html);
     html = await uploadContentImages(token, state, html, referer);
   } catch (err) {
-    console.warn(`[wechatMp] 正文图片上传失败，继续使用原图：${err.message}`);
+    return { success: false, error: err.message, errorCode: 'WECHAT_IMAGE_UPLOAD_FAILED' };
   }
-  if (cover && !/mmbiz\.(qpic|qlogo)\.(cn|com)/i.test(cover)) {
+  if (cover && !isWechatCdnImage(cover)) {
     try {
       const up = await uploadImageToCdn(token, state, cover, referer);
       cover = up.url;
       fileId = up.fileId;
     } catch (err) {
-      console.warn(`[wechatMp] 封面上传失败，回退原地址：${err.message}`);
-      if (/^data:/i.test(cover)) cover = '';
+      return { success: false, error: `封面转存微信失败：${imageTransferError(err)}；已中止保存草稿和发布，请检查封面后重试`, errorCode: 'WECHAT_IMAGE_UPLOAD_FAILED' };
     }
   }
   const fields = buildDraftFields({
