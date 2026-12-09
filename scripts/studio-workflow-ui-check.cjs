@@ -48,6 +48,16 @@ fixture = fixture.replace('if (!url.includes("159.75.139.210")) return realFetch
     if (['127.0.0.1','localhost'].includes(parsed.hostname) || parsed.protocol==='data:') return realFetch(input, options);
     throw Error('External HTTP blocked in studio UI fixture: '+parsed.origin);
   }`);
+// A DOM node can exist before the initial StrictMode effects have committed.
+// Keep this readiness probe in the generated fixture, not in application code.
+fixture = fixture.replace('const which =', `function StudioFixtureReady({children}: {children: React.ReactNode}) {
+  React.useEffect(() => {
+    (window as any).__studioMounted = true;
+    return () => { (window as any).__studioMounted = false; };
+  }, []);
+  return <>{children}</>;
+}
+const which =`).replace('<App />', '<StudioFixtureReady><App /></StudioFixtureReady>');
 fixture += `\n(window as any).__studioCatalog = (await import('../../src/data/articleTemplates')).ARTICLE_TEMPLATES.map(template=>({id:template.id,name:template.name,platforms:template.platforms,layout:template.layout}));\n`;
 fs.writeFileSync(fixtureBase + '.tsx', fixture);
 fs.writeFileSync(fixtureBase + '.html', fs.readFileSync('scripts/ui-test/fixture.html.template', 'utf8').replace('.tmp-fixture.tsx', '.tmp-studio-workflow.tsx'));
@@ -113,10 +123,19 @@ app.whenReady().then(async () => {
   const pageIs = (name) => `document.querySelector('[data-slot="page-title"]')?.textContent===${JSON.stringify(name)}`;
   const navigate = async (name) => { await clickSelector(`nav[aria-label="主导航"] [aria-label="${name}"]`); await waitFor(pageIs(name), name + ' visible'); };
   const body = () => js(`document.querySelector('.creation-editor-stage .article-paper')?.innerText||''`);
+  const loadFixture = async (description) => {
+    await win.loadURL('http://127.0.0.1:5173/scripts/ui-test/.tmp-studio-workflow.html');
+    await waitFor(`window.__studioMounted===true&&!!window.__studioCatalog&&${pageIs('工作台')}&&document.querySelector('nav[aria-label="主导航"] [aria-current="page"]')?.getAttribute('aria-label')==='工作台'&&document.querySelector('.workbench-system-status')?.textContent.includes('8 个本地 Skill')`, description);
+    await js('document.fonts.ready.then(() => true)');
+    // Hidden CI windows can finish loading before their input surface is ready.
+    // Restore renderer focus and wait for actual frames/readback before clicking.
+    win.webContents.focus();
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    await win.capturePage();
+  };
 
   try {
-    await win.loadURL('http://127.0.0.1:5173/scripts/ui-test/.tmp-studio-workflow.html');
-    await waitFor(`!!window.__studioCatalog&&!!document.querySelector('nav[aria-label="主导航"]')`, 'Studio initialized');
+    await loadFixture('Studio initialized');
     assert.equal(await js(`document.querySelector('[data-slot="page-title"]').textContent`), '工作台');
     await waitFor(`document.querySelector('.workbench-system-status')?.textContent.includes('8 个本地 Skill')`, 'Bundled Skills on dashboard');
     assert.equal(await js(`document.querySelectorAll('.workbench-workflow-card button').length`), 6);
@@ -237,9 +256,7 @@ app.whenReady().then(async () => {
     // the earlier article's checks. Reloads retain the actual local draft state.
     let recordedCalls = await js('window.__calls');
     await js(`localStorage.removeItem('wangaohui:working-draft-v1')`);
-    await win.loadURL('http://127.0.0.1:5173/scripts/ui-test/.tmp-studio-workflow.html');
-    await waitFor(`!!window.__studioCatalog&&!!document.querySelector('nav[aria-label="主导航"]')`, 'Fresh draft fixture initialized');
-    await pause(350);
+    await loadFixture('Fresh draft fixture initialized');
     await js(`window.__calls.unshift(...${JSON.stringify(recordedCalls)})`);
     await navigate('图文工作台');
     await click('上传原图');
@@ -249,9 +266,7 @@ app.whenReady().then(async () => {
     await waitFor(`!!document.querySelector('#creation-topic')`, 'Image-first creation returns to an empty source page');
     await waitFor(`JSON.parse(localStorage.getItem('wangaohui:working-draft-v1')||'{}').pendingImages?.length>0`, 'Pending image saved in the local working draft');
     recordedCalls = await js('window.__calls');
-    await win.loadURL('http://127.0.0.1:5173/scripts/ui-test/.tmp-studio-workflow.html');
-    await waitFor(`!!window.__studioCatalog&&!!document.querySelector('nav[aria-label="主导航"]')`, 'Image-first reload completed');
-    await pause(350);
+    await loadFixture('Image-first reload completed');
     await js(`window.__calls.unshift(...${JSON.stringify(recordedCalls)})`);
     await navigate('创作工坊');
     assert.equal(await js(`document.querySelectorAll('.creation-upload-image').length`), 1, 'Pending image survives reload');
