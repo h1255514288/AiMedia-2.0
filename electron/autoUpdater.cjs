@@ -1,5 +1,6 @@
 const { app, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const packageMetadata = require('../package.json');
 
 const DEFAULT_RELEASE_URL = 'https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases/latest';
 const STARTUP_CHECK_DELAY_MS = 30 * 1000;
@@ -209,6 +210,18 @@ function send(win, channel, payload) {
 function initAutoUpdater(mainWindow, options = {}) {
   if (initialized) return;
   initialized = true;
+
+  if (packageMetadata.buildFlavor === 'local-test' && packageMetadata.autoUpdateEnabled === false) {
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    const message = '本地测试版已关闭自动更新';
+    ipcMain.handle('app-version', () => app.getVersion());
+    ipcMain.handle('update-check', async () => ({
+      ok: true, disabled: true, hasUpdate: false, currentVersion: app.getVersion(), message,
+    }));
+    ipcMain.handle('update-install', async () => ({ ok: false, disabled: true, error: message }));
+    return;
+  }
 
   const getReleaseUrl = () => String(options.getReleaseUrl?.() || DEFAULT_RELEASE_URL);
   const logger = options.logger || console;

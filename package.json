@@ -37,6 +37,9 @@
     "check:secrets": "node scripts/check-secrets.cjs",
     "dist:mac": "npm run build && electron-builder --mac dmg zip --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:win:test": "npm run build && node scripts/build-local-test.cjs",
+    "check:local-test-policy": "node scripts/local-test-policy-check.cjs",
+    "check:packaged": "node scripts/packaged-smoke-check.cjs",
     "check:release": "node scripts/release-check.cjs"
   },
   "dependencies": {

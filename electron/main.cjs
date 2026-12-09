@@ -1,5 +1,24 @@
 const { app, BrowserWindow, screen, shell, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const packageMetadata = require('../package.json');
+const isLocalTestBuild = packageMetadata.buildFlavor === 'local-test' && packageMetadata.autoUpdateEnabled === false;
+const hiddenTestWindow = isLocalTestBuild && process.argv.includes('--wgh-hidden-test');
+
+// A local test build uses its own profile before any service captures a path.
+// This is a package contract, not an environment switch on ordinary releases.
+if (isLocalTestBuild) {
+  const override = process.argv.find(argument => argument.startsWith('--wgh-user-data-dir='));
+  const suppliedPath = override?.slice('--wgh-user-data-dir='.length);
+  if (override && !path.isAbsolute(suppliedPath)) throw Error('本地测试目录必须使用绝对路径');
+  const testProfile = suppliedPath
+    ? path.resolve(suppliedPath)
+    : path.join(app.getPath('appData'), 'AIMedia-Local-Test');
+  fs.mkdirSync(testProfile, { recursive: true });
+  app.setPath('userData', testProfile);
+  app.setPath('sessionData', testProfile);
+}
+
 const { registerIpc } = require('./ipc.cjs');
 const { initAutoUpdater } = require('./autoUpdater.cjs');
 const skillManager = require('./skill-manager.cjs');
@@ -53,6 +72,7 @@ function createWindow() {
     title: '',
     autoHideMenuBar: true,
     backgroundColor: '#f5f7fa',
+    ...(hiddenTestWindow ? { show: false } : {}),
     icon: path.join(__dirname, 'icon.png'),
     ...(isMac
       ? {
@@ -61,6 +81,7 @@ function createWindow() {
         }
       : { frame: false }),
     webPreferences: {
+      ...(hiddenTestWindow ? { backgroundThrottling: false, offscreen: true } : {}),
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -78,7 +99,7 @@ function createWindow() {
   });
 
   // 屏幕小于首选尺寸时直接最大化，避免内容显示不全
-  if (workArea.width < preferred.width || workArea.height < preferred.height) {
+  if (!hiddenTestWindow && (workArea.width < preferred.width || workArea.height < preferred.height)) {
     win.maximize();
   }
 
