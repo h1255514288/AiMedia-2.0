@@ -1,2 +1,4 @@
 * text=auto
 src/assets/fonts/OFL.txt -whitespace
+docs/design/*.workflow.json -text
+docs/design/*.html -text
