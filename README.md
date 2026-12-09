@@ -37,6 +37,8 @@
 
 如何按模板补足内容、拆解高表现文章、获取处理配图及实现全自动化，见[内容蓝图与自动化实施方案](docs/template-content-automation.md)。该文明确区分现有功能与待实现模块，也列出网页编辑和官方 API 的不同限制。
 
+深入工作流设计见[工作流 V2 主规格](docs/workflow-design-v2.md)，并分别细化[内容与章节补写](docs/workflow-content-design.md)、[配图与图文装配](docs/workflow-media-design.md)、[持久执行与平台核验](docs/workflow-execution-design.md)。这些协议仍属于待实现设计。
+
 前往 **[Gitee Releases 下载页面](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest)**，打开对应版本的附件列表，下载 Windows 安装包：
 
 | 平台 | 选择的安装包 |

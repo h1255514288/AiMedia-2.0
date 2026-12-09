@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "图文创作工作流 · 设计概览",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "database": {
+          "label": "来源素材"
+        },
+        "backend": {
+          "label": "内容编排"
+        },
+        "security": {
+          "label": "稿件检查"
+        },
+        "external": {
+          "label": "平台适配"
+        },
+        "frontend": {
+          "label": "补充修订"
+        },
+        "messagebus": {
+          "label": "结果核对"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "creation_main",
+      "label": "创作到分发"
+    },
+    {
+      "id": "creation_recovery",
+      "label": "补充与恢复",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "source_brief",
+    "evidence_plan",
+    "section_draft",
+    "image_layout",
+    "review_draft",
+    "publish_verify"
+  ],
+  "nodes": [
+    {
+      "id": "source_brief",
+      "lane": "creation_main",
+      "col": 0,
+      "type": "database",
+      "label": "素材目标",
+      "sublabel": "快照与目标",
+      "width": 80
+    },
+    {
+      "id": "evidence_plan",
+      "lane": "creation_main",
+      "col": 1,
+      "type": "backend",
+      "label": "蓝图",
+      "sublabel": "证据表",
+      "width": 52
+    },
+    {
+      "id": "section_draft",
+      "lane": "creation_main",
+      "col": 2,
+      "type": "backend",
+      "label": "正文",
+      "sublabel": "章节稿",
+      "width": 52
+    },
+    {
+      "id": "image_layout",
+      "lane": "creation_main",
+      "col": 3,
+      "type": "backend",
+      "label": "图文",
+      "sublabel": "排版稿",
+      "width": 42
+    },
+    {
+      "id": "review_draft",
+      "lane": "creation_main",
+      "col": 4,
+      "type": "security",
+      "label": "检查",
+      "sublabel": "平台稿",
+      "width": 42
+    },
+    {
+      "id": "publish_verify",
+      "lane": "creation_main",
+      "col": 5,
+      "type": "external",
+      "label": "分发核验",
+      "sublabel": "草稿或发布",
+      "width": 80
+    },
+    {
+      "id": "fill_gaps",
+      "lane": "creation_recovery",
+      "col": 1,
+      "type": "frontend",
+      "label": "补充修订",
+      "sublabel": "保留原稿",
+      "width": 64
+    },
+    {
+      "id": "reconcile_result",
+      "lane": "creation_recovery",
+      "col": 5,
+      "type": "messagebus",
+      "label": "结果核对",
+      "sublabel": "先核对回执",
+      "width": 64
+    }
+  ],
+  "edges": [
+    {
+      "from": "source_brief",
+      "to": "evidence_plan",
+      "role": "main"
+    },
+    {
+      "from": "evidence_plan",
+      "to": "section_draft",
+      "role": "main"
+    },
+    {
+      "from": "section_draft",
+      "to": "image_layout",
+      "role": "main"
+    },
+    {
+      "from": "image_layout",
+      "to": "review_draft",
+      "role": "main"
+    },
+    {
+      "from": "review_draft",
+      "to": "publish_verify",
+      "role": "main",
+      "label": "检查通过"
+    },
+    {
+      "from": "evidence_plan",
+      "to": "fill_gaps",
+      "role": "error",
+      "variant": "security",
+      "label": "缺口或冲突"
+    },
+    {
+      "from": "fill_gaps",
+      "to": "evidence_plan",
+      "role": "return",
+      "variant": "dashed",
+      "label": "补齐后",
+      "route": "return-left",
+      "fromSide": "left",
+      "toSide": "left"
+    },
+    {
+      "from": "publish_verify",
+      "to": "reconcile_result",
+      "role": "branch",
+      "variant": "security",
+      "label": "结果未知"
+    },
+    {
+      "from": "reconcile_result",
+      "to": "publish_verify",
+      "role": "return",
+      "variant": "dashed",
+      "label": "核对后",
+      "route": "outside-right",
+      "fromSide": "right",
+      "toSide": "right"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "按作品版本推进",
+      "items": [
+        "来源快照、正文区块与图片保持关联",
+        "章节改动只使相关检查与产物过期"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "三种执行模式",
+      "items": [
+        "辅助编辑 / 自动平台草稿 / 按策略发布",
+        "受理与成功分开记录，未知结果先核对"
+      ]
+    }
+  ]
+}

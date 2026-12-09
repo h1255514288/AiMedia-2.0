@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "diagram_type": "workflow",
+  "output": "editorial-workflow-v2.html",
+  "specification": {
+    "file": "editorial-workflow-v2.workflow.json",
+    "sha256": "3ad7f2a8c01b174d462fad7652ba3380ad658c88d6c47be158c9dd24c259eca5",
+    "bytes": 4512
+  },
+  "artifact": {
+    "sha256": "83ad6c49ac220e3e6795e5c642295fc83057b8b5ffa732d6258ae2457232bced",
+    "bytes": 683493
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  },
+  "visual_review": "passed",
+  "visual_review_method": "Inspected the delivered artifact screenshots at 1440x900 and 2048x1320 in both light and dark themes.",
+  "correction_rounds": 0,
+  "correction_scope": "Post-delivery visual correction rounds; no artifact edits after delivery.",
+  "containment": [
+    {
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "overflowX": false,
+      "overflowY": false,
+      "readabilityOk": true,
+      "ok": true
+    },
+    {
+      "width": 1600,
+      "height": 1000,
+      "scrollWidth": 1600,
+      "scrollHeight": 1000,
+      "overflowX": false,
+      "overflowY": false,
+      "readabilityOk": true,
+      "ok": true
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "overflowX": false,
+      "overflowY": false,
+      "readabilityOk": true,
+      "ok": true
+    },
+    {
+      "width": 2048,
+      "height": 1320,
+      "scrollWidth": 2048,
+      "scrollHeight": 1320,
+      "overflowX": false,
+      "overflowY": false,
+      "readabilityOk": true,
+      "ok": true
+    }
+  ],
+  "inspection": {
+    "capturesReviewed": 4,
+    "mainPathReadable": true,
+    "recoveryLabelsReadable": true,
+    "noClipping": true,
+    "noInternalDiagramScroller": true,
+    "lightDarkParity": true,
+    "largestViewportBalanced": true
+  },
+  "automatedReceiptVisualReview": "pending",
+  "evidenceArchive": "Visual-check screenshots, contact sheet and original automated receipt are retained outside the repository in .research/workflow-visual-v2."
+}

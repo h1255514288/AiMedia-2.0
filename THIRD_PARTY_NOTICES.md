@@ -22,3 +22,7 @@
 固定来源版本与改编范围见 `skills/manifest.json`、各 Skill 的 `SOURCES.md` 及 `docs/local-skills-sources.md`。完整上游 MIT 许可位于各改编目录的 `LICENSE.upstream.txt` 和 `skills/licenses/`，随 `skills/**/*` 打包。原创新增及本地改编部分沿用本仓库 Apache-2.0 许可，原始许可声明保留。
 
 doocs/md、Markdown Nice、Ghost、Gutenberg 和 Outline 用于公开产品及排版研究，本轮没有复制它们的源代码、主题 CSS、商标或图文素材。其具体许可证及使用边界见 `docs/layout-research.md`。
+
+## Archify 工作流查看器
+
+`docs/design/editorial-workflow-v2.html` 由 Archify 2.15 生成，包含其独立查看器运行时。Archify 采用 MIT 许可，完整许可和原始版权声明保存在相邻的 `docs/design/LICENSE.archify.txt`。流程拓扑、中文内容和配套规格为本项目设计；查看器不属于已接入应用的工作流执行器。
