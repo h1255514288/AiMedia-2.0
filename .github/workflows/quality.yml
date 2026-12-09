@@ -38,8 +38,10 @@ jobs:
           vite_pid=$!
           trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
           node node_modules/wait-on/bin/wait-on http://127.0.0.1:5173
-          xvfb-run -a npm run check:creation
-          xvfb-run -a npm run check:content-ui
+          # The hosted runner cannot use Electron's setuid helper. These isolated
+          # test windows use mocked services; the application build is unchanged.
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/creation-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/content-template-ui-check.cjs
       - name: Keep test screenshots on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
