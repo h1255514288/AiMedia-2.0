@@ -36,6 +36,9 @@ jobs:
       - run: npm run check:workflow
       - run: npm run check:studio-state
       - run: npm run check:wechat-publish
+      - run: npm run check:research
+      - run: npm run check:structure
+      - run: npm run check:gallery
       - name: Check creation and template interactions with mocked services
         shell: bash
         run: |
@@ -48,6 +51,8 @@ jobs:
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/creation-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/content-template-ui-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/studio-workflow-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/research-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/gallery-ui-check.cjs
       - name: Keep test screenshots on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -57,6 +62,8 @@ jobs:
             .tmp-creation-check/
             .tmp-content-template-ui/
             .tmp-studio-workflow-ui/
+            .tmp-research-ui/
+            .tmp-gallery-ui/
             .tmp-quality-vite.log
           include-hidden-files: true
           if-no-files-found: ignore

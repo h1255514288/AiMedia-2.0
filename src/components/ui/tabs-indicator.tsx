@@ -35,6 +35,11 @@ export function TabsIndicator({
       setRect({ left: active.offsetLeft, width: active.offsetWidth });
     };
     measure();
+    // Radix can commit its trigger state after the controlled value changes.
+    // A same-size tab switch does not trigger ResizeObserver, so observe state too.
+    const stateObserver = new MutationObserver(measure);
+    stateObserver.observe(list, { subtree: true, attributes: true, attributeFilter: ['data-state', 'aria-selected'] });
+    const frame = requestAnimationFrame(measure);
     // 标签数量/字体变化同样需要重新测量。
     const observer = new ResizeObserver(measure);
     observer.observe(list);
@@ -42,6 +47,8 @@ export function TabsIndicator({
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      stateObserver.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener("resize", measure);
     };
   }, [listRef, value]);

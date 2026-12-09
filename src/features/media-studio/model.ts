@@ -16,4 +16,6 @@ export interface MediaImageSelection { url: string; caption: string }
 export interface MediaWorkbenchProps {
   onUseImage?: (image: MediaImageSelection) => void;
   onOpenConfig?: () => void;
+  pendingImage?: MediaImageSelection | null;
+  onConsumePendingImage?: () => void;
 }

@@ -323,6 +323,13 @@ interface Window {
     generateArticle: (payload: ArticleGenerationPayload) => Promise<AiResult>;
     mediaConfigRead: () => Promise<MediaConfigResult>;
     mediaConfigSave: (payload: MediaConfigPayload) => Promise<MediaConfigResult>;
+    galleryConfigRead: import('./features/gallery/api').GalleryBridge['galleryConfigRead'];
+    galleryConfigSave: import('./features/gallery/api').GalleryBridge['galleryConfigSave'];
+    galleryCategories: import('./features/gallery/api').GalleryBridge['galleryCategories'];
+    gallerySearch: import('./features/gallery/api').GalleryBridge['gallerySearch'];
+    galleryCollect: import('./features/gallery/api').GalleryBridge['galleryCollect'];
+    galleryJob: import('./features/gallery/api').GalleryBridge['galleryJob'];
+    galleryReadImage: import('./features/gallery/api').GalleryBridge['galleryReadImage'];
     mediaRun: (payload: MediaRunPayload) => Promise<MediaRunResult>;
     mediaCancel: (payload: { requestId: string }) => Promise<{ ok: boolean; error?: string }>;
     winMinimize: () => Promise<void>;

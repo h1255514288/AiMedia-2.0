@@ -33,6 +33,8 @@
 
 本仓库开发分支提供新的本地内容工作台：8 种写作场景、8 套离线 Skill、36 套公众号/头条排版模板、独立的图片生成/编辑/分析接口、免费本地裁剪压缩、六阶段工作流及发布前本地检查。支持关键词检索、当前作品试排、自动保存和图文结果回填。
 
+新增「选题与对标」和「图库中心」：6类文章内容计划、参考正文/结构笔记与自己的事实分开、任务带入工坊；本地分类图库、在线服务器连接、受鉴权图片预览与导入、按分类采集、来源标签与规则标注、内容去重及图文处理回填。附可独立运行的Node图库服务，支持显式启用周期采集，不预置图片来源。[本轮使用说明](docs/creation-research-gallery-upgrade.md) · [图库服务部署](docs/gallery-server.md) · [七平台创作研究](docs/cross-platform-creation-research.md)。
+
 使用与设计见 [本地内容工作台](docs/editorial-studio-workflow.md)、[开源排版研究](docs/layout-research.md)、[本地 Skill 来源](docs/local-skills-sources.md) 和 [图文 API 配置](docs/media-api.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
 
 如何按模板补足内容、拆解高表现文章、获取处理配图及实现全自动化，见[内容蓝图与自动化实施方案](docs/template-content-automation.md)。该文明确区分现有功能与待实现模块，也列出网页编辑和官方 API 的不同限制。

@@ -41,9 +41,13 @@ assert.throws(() => draft.saveStudioDraft({ ...snapshot, source: '未保存' }))
 assert.equal(storage.getItem(draft.STUDIO_DRAFT_KEY), old, 'A failed save must not replace the last working draft');
 failWrites = false; draft.saveStudioDraft({ ...snapshot, coverImageUrl: '' });
 assert.equal(draft.loadStudioDraft().coverImageUrl, '', 'Removing a cover must survive reload');
+draft.saveStudioDraft({ ...snapshot, hasPendingSourceTask: true, pendingImages: [] });
+assert.equal(draft.loadStudioDraft().hasPendingSourceTask, true, 'A new task must stay separate from the old article cover after reload');
+assert.equal(draft.loadStudioDraft().coverImageUrl, png, 'The visible article cover is preserved until replacement');
 storage.setItem(draft.STUDIO_DRAFT_KEY, '{not json'); assert.equal(draft.loadStudioDraft(), null);
 storage.setItem(draft.STUDIO_DRAFT_KEY, JSON.stringify({ source: 'legacy', blocks: [], contentType: 'article' }));
 assert.deepEqual(draft.loadStudioDraft().pendingImages, []);
+assert.equal(draft.loadStudioDraft().hasPendingSourceTask, false);
 const pictureArticle = [...article, { id: 'im', type: 'image', text: '', src: png }];
 const html = buildSkillInlineHtml(pictureArticle).html;
 assert(html.includes(`<img src="${png}"`), 'An empty image caption must not be mistaken for an empty lead quote');

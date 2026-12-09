@@ -101,7 +101,7 @@ export function useArticleStudio({
   pendingTemplate, onConsumePendingTemplate, pendingImage, onConsumePendingImage,
 }: {
   active?: boolean;
-  pendingArticle?: { title: string; content: string; images?: string[] } | null;
+  pendingArticle?: { title: string; content: string; images?: string[]; writingProfile?: WritingProfile; writingReference?: string } | null;
   onConsumePending?: () => void;
   pendingEditArticle?: ArticleHistoryItem | null;
   onConsumePendingEdit?: () => void;
@@ -112,7 +112,11 @@ export function useArticleStudio({
 } = {}) {
   const [initialDraft] = useState(loadStudioDraft);
   const [topic, setTopic] = useState(initialDraft?.source || "");
+  const [researchReference, setResearchReference] = useState(initialDraft?.writingReference || '');
+  const [articleReference, setArticleReference] = useState(initialDraft?.articleWritingReference ?? initialDraft?.writingReference ?? '');
+  const [articleSource, setArticleSource] = useState(initialDraft?.articleSourceText ?? initialDraft?.source ?? '');
   const [coverOverride, setCoverOverride] = useState(initialDraft?.coverImageUrl || "");
+  const [hasPendingSourceTask, setHasPendingSourceTask] = useState(initialDraft?.hasPendingSourceTask === true);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || "");
   const [draftSaveError, setDraftSaveError] = useState("");
   const [imgMode, setImgMode] = useState<"none" | "upload" | "auto">(initialDraft?.pendingImages?.length ? "upload" : "auto");
@@ -357,12 +361,12 @@ export function useArticleStudio({
     if (generating) return;
     const timer = window.setTimeout(() => {
       try {
-        setDraftSavedAt(saveStudioDraft({ source: topic, blocks: blocks as StoredBlock[], coverImageUrl: coverOverride, pendingImages: imgMode === "upload" ? uploadImgs : [], contentType, historyId: currentHistoryId }));
+        setDraftSavedAt(saveStudioDraft({ source: topic, blocks: blocks as StoredBlock[], coverImageUrl: coverOverride, pendingImages: imgMode === "upload" ? uploadImgs : [], contentType, historyId: currentHistoryId, writingReference: researchReference, articleWritingReference: articleReference, articleSourceText: articleSource, hasPendingSourceTask }));
         setDraftSaveError("");
       } catch { setDraftSaveError("自动保存未完成，请保存历史作品或清理本机空间。"); }
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [topic, blocks, coverOverride, uploadImgs, imgMode, contentType, currentHistoryId, generating]);
+  }, [topic, blocks, coverOverride, uploadImgs, imgMode, contentType, currentHistoryId, generating, researchReference, articleReference, articleSource, hasPendingSourceTask]);
   useEffect(() => {
     if (!pendingTemplate) return;
     if (allTemplates.some(template => template.id === pendingTemplate)) {
@@ -784,9 +788,20 @@ export function useArticleStudio({
   };
 
   const loadArticle = (h: ArticleHistoryItem) => {
-    if (blocks.length && currentHistoryId === h.id) return;
+    setHasPendingSourceTask(false);
+    if (blocks.length && currentHistoryId === h.id) {
+      setTopic(articleSource || documentText(blocks)); setResearchReference(articleReference);
+      if (h.writingProfile) setWritingProfile(normalizeWritingProfile(h.writingProfile));
+      setPendingImages([]); setUploadImgs([]); setImgMode('auto');
+      return;
+    }
     if (blocks.length) persistCurrentHistory();
+    const loadedSource = h.sourceText || documentText((h.blocks || []) as Block[]) || h.title;
+    setTopic(loadedSource); setArticleSource(loadedSource);
+    setResearchReference(h.writingReference || ''); setArticleReference(h.writingReference || '');
+    setPendingImages([]); setUploadImgs([]); setImgMode('auto');
     if (h.kind === "sticker") {
+      setCoverOverride(h.coverImageUrl || "");
       loadSticker(h);
       return;
     }
@@ -810,6 +825,7 @@ export function useArticleStudio({
     setCoverOverride(h.coverImageUrl || "");
     if (h.layoutMode) setLayoutMode(h.layoutMode);
     if (h.writingProfile) setWritingProfile(normalizeWritingProfile(h.writingProfile));
+    setResearchReference(h.writingReference || '');
     if (h.wordCount !== undefined) {
       const count = normalizeWordCount(h.wordCount);
       setWords(`${count} 字`);
@@ -881,6 +897,8 @@ export function useArticleStudio({
       coverImageUrl: coverOverride || undefined,
       kind: contentType === "sticker" ? "sticker" : "article",
       writingProfile: previous?.writingProfile || (contentType === "article" ? { ...writingProfile } : undefined),
+      writingReference: articleReference || undefined,
+      sourceText: articleSource || undefined,
       wordCount: previous?.wordCount ?? (contentType === "article" ? normalizeWordCount(words) : undefined),
       blocks: blocks as unknown as StoredBlock[],
       images:
@@ -1942,6 +1960,7 @@ export function useArticleStudio({
         tag: "贴图",
         source: "studio",
         kind: "sticker",
+        sourceText: src,
         blocks: finalBlocks,
         images: finalBlocks
           .filter((b) => b.type === "image")
@@ -1950,6 +1969,8 @@ export function useArticleStudio({
         status: "待发布",
       });
       setCurrentHistoryId(stickerHistoryId);
+      setHasPendingSourceTask(false); setCoverOverride('');
+      setArticleReference(''); setResearchReference(''); setArticleSource(topic);
       setHistory(loadArticleHistory());
       const completedMessage = coverOk
         ? `贴图生成完成：首图 + ${cardsOk ? `${cardCount} 张内容卡` : "内容卡生成失败，可在编辑页重试排版"}`
@@ -2188,7 +2209,8 @@ export function useArticleStudio({
         }
       }
       const prompt=getPromptSet(promptSetId);
-      const writingReference=isDefaultPromptSet(prompt)?'':`${prompt.outlineSystem}\n${prompt.outlineUser.replace(/\{topic\}/g,'原始素材见下文').replace(/\{style\}/g,style).replace(/\{words\}/g,words).replace(/\{templateNote\}/g,'结构与标题层级适合排版').replace(/\{tagNote\}/g,'配图由本机处理')}`;
+      const promptReference=isDefaultPromptSet(prompt)?'':`${prompt.outlineSystem}\n${prompt.outlineUser.replace(/\{topic\}/g,'原始素材见下文').replace(/\{style\}/g,style).replace(/\{words\}/g,words).replace(/\{templateNote\}/g,'结构与标题层级适合排版').replace(/\{tagNote\}/g,'配图由本机处理')}`;
+      const writingReference=[promptReference,researchReference].filter(Boolean).join('\n\n').slice(0,10000);
       const result = await window.wangaohui.generateArticle({
         requestId:generation.requestId(),
         sourceText:modelSource,
@@ -2239,7 +2261,9 @@ export function useArticleStudio({
       );
       // 生成阶段：把正文开头重复的标题行提升为标题，并删除正文中的重复段
       finalBlocks = promoteFirstTitle(finalBlocks);
-      if (finalBlocks.length > 0) setBlocks(finalBlocks);
+      // Keep the visible article and its cover in history before adopting a new task.
+      const nextCover = hasPendingSourceTask ? '' : coverOverride;
+      if (hasPendingSourceTask && blocks.length) persistCurrentHistory();
       const title =
         normalizeTitleText(
           finalBlocks.find((b) => b.type === "title")?.text || "",
@@ -2252,14 +2276,19 @@ export function useArticleStudio({
         tag: style,
         source: "studio",
         writingProfile: { ...writingProfile },
+        writingReference: researchReference || undefined,
+        sourceText: src,
         wordCount: normalizeWordCount(words),
-        coverImageUrl: coverOverride || undefined,
+        coverImageUrl: nextCover || undefined,
         templateId: template.id,
         layoutMode,
         blocks: finalBlocks as unknown as StoredBlock[],
         status: "待发布",
       });
+      if (finalBlocks.length > 0) setBlocks(finalBlocks);
+      setCoverOverride(nextCover); setHasPendingSourceTask(false);
       setCurrentHistoryId(articleHistoryId);
+      setArticleReference(researchReference); setArticleSource(src);
       // 自动加入发布中心待发布队列，生成记录里未发布的文章在「内容发布」可见
       const bodyBlocks = finalBlocks.filter((b) => b.type !== "title");
       const queueHtml = outputArticleHtml(
@@ -2324,7 +2353,11 @@ export function useArticleStudio({
     const text =
       `${pendingArticle.title}\n${pendingArticle.content || ""}`.trim();
     if (text) setTopic(text);
-    if (pendingArticle.images?.length) setPendingImages(pendingArticle.images);
+    setResearchReference(pendingArticle.writingReference || '');
+    setHasPendingSourceTask(true);
+    setUploadImgs([]); setImgMode('auto');
+    if (pendingArticle.writingProfile) setWritingProfile(normalizeWritingProfile(pendingArticle.writingProfile));
+    setPendingImages(pendingArticle.images || []);
     onConsumePending?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingArticle]);

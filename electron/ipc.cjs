@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { TextDecoder } = require('util');
@@ -52,6 +52,19 @@ const readAiConfig = aiConfig.runtimeConfig;
 
 function registerIpc() {
   skillManager.registerSkillIpc();
+  const galleryClient = require('./gallery-client.cjs').createGalleryClient({
+    configPath: path.join(app.getPath('userData'), 'gallery-config.json'), safeStorage,
+  });
+  for (const [channel, method] of Object.entries({
+    'gallery-config-read': 'readConfig', 'gallery-config-save': 'saveConfig',
+    'gallery-categories': 'categories', 'gallery-search': 'search',
+    'gallery-collect': 'collect', 'gallery-job': 'job', 'gallery-read-image': 'readImage',
+  })) {
+    ipcMain.handle(channel, async (_event, payload) => {
+      try { return await galleryClient[method](payload); }
+      catch (error) { return aiError(error); }
+    });
+  }
   // Independent image services: no automatic request, credential fallback or retry.
   const mediaClient = require('./media-client.cjs').createMediaClient();
   const mediaRuns = new Map();

@@ -7,7 +7,7 @@ import { mediaImageData, transformMediaImage, type LocalImageOptions } from "./l
 import "./media-studio.css";
 
 interface ResultImage { id: string; url: string; caption: string; localUrl?: string; assetId?: string }
-export function MediaWorkbench({ onUseImage, onOpenConfig }: MediaWorkbenchProps) {
+export function MediaWorkbench({ onUseImage, onOpenConfig, pendingImage, onConsumePendingImage }: MediaWorkbenchProps) {
   const [operation, setOperation] = useState<MediaOperation>("generate");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState("1024x1024");
@@ -23,6 +23,7 @@ export function MediaWorkbench({ onUseImage, onOpenConfig }: MediaWorkbenchProps
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [libraryId, setLibraryId] = useState("");
+  const [, refreshLibrary] = useState(0);
   const [crop, setCrop] = useState<LocalImageOptions["ratio"]>("original");
   const [maxEdge, setMaxEdge] = useState(1600);
   const [quality, setQuality] = useState(0.85);
@@ -33,6 +34,28 @@ export function MediaWorkbench({ onUseImage, onOpenConfig }: MediaWorkbenchProps
   const service = configs?.[operation];
   const operationInfo = MEDIA_OPERATIONS.find((item) => item.value === operation)!;
   const library = listAssets().filter((asset) => asset.kind === "图片" && (asset.dataUrl || asset.sourceUrl));
+  useEffect(() => {
+    const refresh = () => refreshLibrary(value => value + 1);
+    window.addEventListener('wangaohui:assets-changed', refresh);
+    window.addEventListener('storage', refresh);
+    return () => { window.removeEventListener('wangaohui:assets-changed', refresh); window.removeEventListener('storage', refresh); };
+  }, []);
+  useEffect(() => {
+    if (!pendingImage) return;
+    let current = true;
+    setLocalBusy(true); setOperation('edit'); setConfirmed(false); setError('');
+    void mediaImageData(pendingImage.url).then(data => {
+      if (!current) return;
+      setInputs([{ name: pendingImage.caption || '图库图片', url: data }]);
+      setStatus('图片已从图库载入，可本地处理或填写改图要求。');
+      setLocalBusy(false);
+      onConsumePendingImage?.();
+    }).catch(failure => { if (current) report(failure); })
+      .finally(() => { if (current) setLocalBusy(false); });
+    return () => { current = false; };
+    // The selected image is the input identity; parent callback changes do not reload it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingImage]);
   useEffect(() => {
     live.current = true;
     const load = async () => {

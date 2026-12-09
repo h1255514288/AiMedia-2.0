@@ -71,7 +71,7 @@ for (const value of [custom.domain, custom.audience, custom.tone, custom.purpose
 assert(!user.content.includes("旧受众") && !user.content.includes("旧风格"));
 assert(system.content.includes("不编造经历") && system.content.includes("档案只指导表达，不作为事实来源"));
 assert(system.content.includes(localWritingRules), "The selected real local skill and its references must reach the model prompt");
-assert(system.content.includes("不编造采访") && system.content.includes("没有依据的精确数字"),
+assert(system.content.includes("无采访记录") && system.content.includes("不虚构受访者") && system.content.includes("姓名、数字、日期"),
   "Actual writing rules must retain factuality constraints, not merely a skill label");
 const legacy = articleMessages({ audience: "兼容旧受众", category: "兼容旧风格" }, "原文")[1].content;
 assert(legacy.includes("兼容旧受众") && legacy.includes("兼容旧风格"));

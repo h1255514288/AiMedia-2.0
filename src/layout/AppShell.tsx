@@ -11,11 +11,13 @@ import { PageActionsSlot } from "./page-actions";
 import logo from "../assets/logo-mark-custom.png";
 import "./studio-shell.css";
 
-export type PageKey = "workbench" | "resource" | "accounts" | "article" | "media" | "templates" | "publish" | "task" | "ai" | "skills" | "help";
+export type PageKey = "workbench" | "resource" | "accounts" | "article" | "media" | "gallery" | "research" | "templates" | "publish" | "task" | "ai" | "skills" | "help";
 export const STUDIO_PAGES: { key: PageKey; label: string; desc: string; group: string; icon: ReactNode }[] = [
   { key: "workbench", label: "工作台", desc: "从一个想法，到一篇准备好发布的作品", group: "创作空间", icon: <ViewGridIcon /> },
   { key: "article", label: "创作工坊", desc: "整理思路，完成写作、图文编排与发布前检查", group: "创作空间", icon: <FileTextIcon /> },
+  { key: "research", label: "选题与对标", desc: "选择文章类型，拆解参考结构，整理自己的创作任务", group: "创作空间", icon: <ReaderIcon /> },
   { key: "media", label: "图文工作台", desc: "生成、编辑和理解图片，为文章准备合适的视觉素材", group: "创作空间", icon: <ImageIcon /> },
+  { key: "gallery", label: "图库中心", desc: "管理本地图片，连接在线图库，按分类采集和整理素材", group: "创作空间", icon: <ImageIcon /> },
   { key: "templates", label: "模板中心", desc: "按内容和平台选择版式，用你的正文试排", group: "创作空间", icon: <LayersIcon /> },
   { key: "resource", label: "资源管理", desc: "发现选题，整理自己的资料和图片", group: "创作空间", icon: <StackIcon /> },
   { key: "publish", label: "内容发布", desc: "统一管理待发布作品、平台草稿和发布记录", group: "发布运营", icon: <RocketIcon /> },

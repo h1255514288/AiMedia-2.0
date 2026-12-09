@@ -158,6 +158,14 @@ export interface AssetItem {
   sourceUrl?: string;
   design?: unknown;
   tags?: string[];
+  category?: string;
+  creator?: string;
+  license?: string;
+  licenseUrl?: string;
+  tagSource?: string;
+  remoteId?: string;
+  galleryServer?: string;
+  contentHash?: string;
   createdAt: string;
 }
 
@@ -232,6 +240,8 @@ export interface ArticleHistoryItem {
   taskId?: string;
   taskName?: string;
   writingProfile?: import('./writingProfiles').WritingProfile;
+  writingReference?: string;
+  sourceText?: string;
   wordCount?: number;
   templateId?: string;
   layoutMode?: 'fixed' | 'auto';
@@ -273,6 +283,9 @@ function read<T>(key: string, fallback: T): T {
 
 function write(key: string, value: unknown): void {
   localStorage.setItem(key, JSON.stringify(value));
+  if (key === KEYS.assets && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('wangaohui:assets-changed'));
+  }
 }
 
 export function uid(prefix = 'id'): string {
