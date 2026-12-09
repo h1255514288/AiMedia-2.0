@@ -29,6 +29,10 @@
 
 ## 下载
 
+### 二次开发：内容与模板增强
+
+本仓库的开发分支新增 8 种可保存的写作场景配置、200–5000 字目标长度，并将文章模板扩展至 28 套，支持关键词搜索、分类/骨架筛选、收藏、当前正文试排及自定义主题。详细用法和源码启动步骤见 [内容创作与模板排版改进](docs/content-template-upgrade.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
+
 前往 **[Gitee Releases 下载页面](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest)**，打开对应版本的附件列表，下载 Windows 安装包：
 
 | 平台 | 选择的安装包 |

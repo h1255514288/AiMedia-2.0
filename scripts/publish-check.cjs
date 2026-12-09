@@ -92,10 +92,12 @@ app.whenReady().then(async () => {
     await win.loadURL(
       "http://127.0.0.1:5173/scripts/ui-test/.tmp-publish.html",
     );
-    await pause(1600);
+    for (let attempt = 0; attempt < 100 && !(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`)); attempt++) await pause(100);
+    assert(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`), "publish fixture initialized");
     await click("内容发布");
     assert.equal(await count(), 10);
-    assert((await footer()).includes("共 22 条"));
+    // 21 seeded drafts, the action draft and the failed article awaiting retry.
+    assert((await footer()).includes("共 23 条"));
     await click("下一页");
     assert((await footer()).includes("2 / 3"));
     await input("正文检索词");
@@ -148,7 +150,7 @@ app.whenReady().then(async () => {
     await pause(200);
     assert.equal(await count(), 0);
     await click("清除筛选");
-    assert((await footer()).includes("共 21 条"));
+    assert((await footer()).includes("共 22 条"));
     await tab("history");
     assert((await footer()).includes("共 18 条"));
     await input("登录错误");
@@ -229,7 +231,7 @@ app.whenReady().then(async () => {
     }
     await tab("pending");
     await input("待发布操作测试");
-    await click("平台发布");
+    await click("发布 / 存草稿");
     await select("请选择", "头条号", true);
     await select("选择账号", "头条号 · 验收账号", true);
     await click("仅保存到草稿箱");

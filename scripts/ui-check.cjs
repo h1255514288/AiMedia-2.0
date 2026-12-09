@@ -92,7 +92,8 @@ app.whenReady().then(async () => {
 
   try {
     await win.loadURL(URL);
-    await pause(1200);
+    for (let attempt = 0; attempt < 100 && !(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`)); attempt++) await pause(100);
+    assert(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`), "UI fixture initialized");
     for (const [width, height] of [
       [1024, 768],
       [1280, 800],
@@ -148,38 +149,44 @@ app.whenReady().then(async () => {
     assert(await js(`document.querySelector('[data-slot="accordion-content"][data-state="open"]').textContent.includes('费用按器灵当前规则结算')`));
     await win.capturePage().then(i=>fs.writeFileSync(path.join(out,'help-open.png'),i.toPNG()));
     console.log('PASS: help Q&A accordion, exclusive disclosure, keyboard navigation, collapse, page links and state preservation');
-    // 资源管理：标签栏滑动指示器 + 面板切换过渡动画
+    // 资源管理：在可见标签栏内验证指示器位置、即时面板切换及状态保留。
     await click("资源管理");
-    const indicatorAtHot = await js(
-      `document.querySelector('[data-slot="tabs-indicator"]')?.style.transform || ""`,
+    const resourceMetrics = () => js(
+      `(()=>{const list=document.querySelector('[role="tablist"][aria-label="资源分类"]');const active=list?.querySelector('[role="tab"][aria-selected="true"]');const marker=list?.querySelector('[data-slot="tabs-indicator"]');const rect=marker?.getBoundingClientRect();const selected=active?.getBoundingClientRect();return {label:active?.textContent.trim(),tabs:list?.querySelectorAll('[role="tab"]').length,left:rect?.left,width:rect?.width,activeLeft:selected?.left,activeWidth:selected?.width,bg:active?getComputedStyle(active).backgroundColor:null};})()`,
     );
-    assert(indicatorAtHot, "tab indicator rendered");
-    await click("微信爆文");
-    const indicatorAtWechat = await js(
-      `document.querySelector('[data-slot="tabs-indicator"]')?.style.transform || ""`,
-    );
-    assert(
-      indicatorAtWechat && indicatorAtWechat !== indicatorAtHot,
-      "tab indicator slides between triggers",
-    );
-    // 过渡中途取样：旧面板正在淡出、新面板正在滑入。
-    await click("图片素材", 60);
-    await pause(40);
-    const transition = await js(
-      `(()=>{const panels=[...document.querySelectorAll('[role=tabpanel]')];const active=[...document.querySelectorAll('[data-slot="tabs-trigger"]')].find(t=>t.dataset.state==='active'&&t.closest('.segmented-tabs'));return {entering:panels.some(p=>p.querySelector('.tab-panel-enter')),leaving:panels.some(p=>p.querySelector('.tab-panel-leave')),hidden:panels.filter(p=>p.hidden).length,bg:active?getComputedStyle(active).backgroundColor:null};})()`,
-    );
-    assert(transition.entering, "incoming tab panel animates in");
-    assert(transition.leaving, "outgoing tab panel animates out");
-    assert(
-      transition.hidden >= 1,
-      "inactive tab panels stay mounted but hidden",
-    );
-    assert(
-      transition.bg === "rgba(0, 0, 0, 0)",
-      "active tab stays transparent behind the sliding indicator",
-    );
-    await pause(400);
-    await click("今日热点");
+    const alignedIndicator = async (label) => {
+      let state;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        state = await resourceMetrics();
+        if (state.label === label && state.width > 0 && Math.abs(state.left - state.activeLeft) < 2 && Math.abs(state.width - state.activeWidth) < 2) return state;
+        await pause(50);
+      }
+      assert.fail("Visible tab indicator aligned with " + label + ": " + JSON.stringify(state));
+    };
+    await click("近7天热点");
+    const indicatorAtHot = await alignedIndicator("近7天热点");
+    assert.equal(indicatorAtHot.tabs, 4, "current resource tabs rendered");
+    await click("我的素材");
+    const indicatorAtMaterials = await alignedIndicator("我的素材");
+    assert(indicatorAtMaterials.left > indicatorAtHot.left, "tab indicator moves between visible triggers");
+    assert(await js(`!![...document.querySelectorAll('[role="tabpanel"] button')].find(el=>el.getClientRects().length&&el.textContent.trim()==='导入 txt')`), "materials panel becomes visible");
+    await click("图片素材");
+    const indicatorAtImages = await alignedIndicator("图片素材");
+    assert(indicatorAtImages.left > indicatorAtMaterials.left, "indicator follows image tab");
+    assert.equal(indicatorAtImages.bg, "rgba(0, 0, 0, 0)", "active tab stays transparent behind indicator");
+    assert.equal(await js(`[...document.querySelectorAll('[role="tabpanel"]')].filter(el=>el.getClientRects().length&&!el.hidden).length`), 1, "only the active resource panel is visible");
+    assert(await js(`!!document.querySelector('[aria-label="搜索标签"]')`), "image panel controls visible immediately");
+    assert(!(await js(`!![...document.querySelectorAll('[role="tabpanel"] button')].find(el=>el.getClientRects().length&&el.textContent.trim()==='导入 txt')`)), "outgoing material panel no longer visible");
+    await js(`(()=>{const el=document.querySelector('[aria-label="搜索标签"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'验收标签筛选');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await click("我的图库");
+    await alignedIndicator("我的图库");
+    await click("图片素材");
+    await alignedIndicator("图片素材");
+    assert.equal(await js(`document.querySelector('[aria-label="搜索标签"]').value`), "验收标签筛选", "resource filter retained across panel remounts");
+    await js(`(()=>{const el=document.querySelector('[aria-label="搜索标签"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await click("近7天热点");
+    await alignedIndicator("近7天热点");
+    console.log("PASS: four current resource tabs, visible indicator alignment, immediate panel switching and filter preservation");
     await click("自动托管");
     await click("新建任务");
     await click("创建任务");
@@ -241,15 +248,7 @@ app.whenReady().then(async () => {
       "account list",
     );
     await click("内容发布");
-    await click("平台发布");
-    await js(
-      `document.querySelector('[role="dialog"] [role="combobox"]').click()`,
-    );
-    await pause(100);
-    await js(
-      `document.querySelector('[role="option"][data-state="unchecked"]')?.click()`,
-    );
-    await pause(100);
+    await click("发布 / 存草稿");
     // Select the seeded platform and account through the same controls as the user.
     await js(
       `(()=>{const combos=document.querySelectorAll('[role="dialog"] [role="combobox"]');combos[0]?.click();})()`,
@@ -291,6 +290,7 @@ app.whenReady().then(async () => {
       `(()=>{const el=[...document.querySelectorAll('[role=dialog] .ui-list-item')].find(e=>e.textContent.includes('验收文章'));el?.querySelector('[data-history-load]')?.click();})()`,
     );
     await pause(200);
+    await click("浏览排版模板");
     await click("主题生成器");
     assert(
       await js(
@@ -387,6 +387,7 @@ app.whenReady().then(async () => {
     console.log(
       "PASS: mock publishing, independent AI configuration, grouped image preview, drawer keyboard dismissal, export compatibility",
     );
+    fs.rmSync(path.join(out, "failure.png"), { force: true });
     cleanup();
     app.exit(0);
   } catch (e) {

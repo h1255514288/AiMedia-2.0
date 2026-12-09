@@ -1,0 +1,53 @@
+name: Content and template checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  content-and-templates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:secrets
+      - run: npm run build
+      - run: npm run check:content
+      - run: npm run check:templates
+      - run: npm run check:pipeline
+      - name: Check creation and template interactions with mocked services
+        shell: bash
+        run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort > .tmp-quality-vite.log 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+          node node_modules/wait-on/bin/wait-on http://127.0.0.1:5173
+          xvfb-run -a npm run check:creation
+          xvfb-run -a npm run check:content-ui
+      - name: Keep test screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: content-template-diagnostics
+          path: |
+            .tmp-creation-check/
+            .tmp-content-template-ui/
+            .tmp-quality-vite.log
+          include-hidden-files: true
+          if-no-files-found: ignore

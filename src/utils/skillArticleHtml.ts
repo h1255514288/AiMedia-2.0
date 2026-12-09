@@ -1,3 +1,5 @@
+import { renderInlineText } from './inlineText';
+
 interface LayoutBlock {
   type: string;
   text?: string;
@@ -119,7 +121,7 @@ function escapeHtml(value: string): string {
 }
 
 function leaf(value: string): string {
-  return `<span leaf="">${escapeHtml(value)}</span>`;
+  return `<span leaf="">${renderInlineText(value)}</span>`;
 }
 
 function contentText(blocks: LayoutBlock[]): string {
@@ -177,7 +179,8 @@ function choosePhrase(text: string): string {
 
 function paragraphHtml(block: LayoutBlock, theme: SkillTheme): string {
   const text = block.text || "";
-  const phrase = choosePhrase(text);
+  // Do not split Markdown delimiters or links across automatically highlighted spans.
+  const phrase = /[`*_]|\[[^\]]+\]\(/.test(text) ? "" : choosePhrase(text);
   const style = `font-size:15px;line-height:1.92;color:${theme.body};margin:0 0 18px;text-align:justify;letter-spacing:0.2px;`;
   if (!phrase || !text.includes(phrase)) {
     return `<p style="${style}">${leaf(text)}</p>`;

@@ -12,6 +12,7 @@ Space,
 Switch,
 } from "@/components/shared/controls";
 import type { ThemeOverrides } from "@/data/themeOverrides";
+import { templateTypography } from "@/data/articleTemplates";
 import { VARIANT_KEYS,VARIANT_OPTIONS } from "./model";
 import { useArticleWorkspace } from "./workspace-context";
 
@@ -28,6 +29,7 @@ export function AppearanceDrawer() {
     genDraft,
     setGenDraft,
   } = useArticleWorkspace();
+  const defaults = templateTypography(effective);
 
   return (
     <Drawer
@@ -66,35 +68,35 @@ export function AppearanceDrawer() {
       <Row gutter={[0, 12]}>
         <Col span={24}>
           <div className="form-label">
-            正文字号：{genDraft.fontSize ?? 15}px
+            正文字号：{genDraft.fontSize ?? defaults.fontSize}px
           </div>
           <Slider
             min={13}
             max={20}
             step={1}
-            value={genDraft.fontSize ?? 15}
+            value={genDraft.fontSize ?? defaults.fontSize}
             onChange={(v) => setGenDraft({ ...genDraft, fontSize: v })}
           />
         </Col>
         <Col span={24}>
-          <div className="form-label">行高：{genDraft.lineHeight ?? 1.9}</div>
+          <div className="form-label">行高：{genDraft.lineHeight ?? defaults.lineHeight}</div>
           <Slider
             min={1.5}
             max={2.2}
             step={0.05}
-            value={genDraft.lineHeight ?? 1.9}
+            value={genDraft.lineHeight ?? defaults.lineHeight}
             onChange={(v) => setGenDraft({ ...genDraft, lineHeight: v })}
           />
         </Col>
         <Col span={24}>
           <div className="form-label">
-            字间距：{genDraft.letterSpacing ?? 0}em
+            字间距：{genDraft.letterSpacing ?? defaults.letterSpacing}em
           </div>
           <Slider
             min={0}
             max={0.25}
             step={0.01}
-            value={genDraft.letterSpacing ?? 0}
+            value={genDraft.letterSpacing ?? defaults.letterSpacing}
             onChange={(v) => setGenDraft({ ...genDraft, letterSpacing: v })}
           />
         </Col>

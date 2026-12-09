@@ -287,9 +287,11 @@ export let parseUid = 500;
 
 export function parseArticle(text: string): Block[] {
   const lines = text
+    .trim()
+    .replace(/^```(?:markdown|md|text)?\s*\n/i, "")
+    .replace(/\n```\s*$/, "")
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .map((l) => l.trim());
   const blocks: Block[] = [];
   let hasTitle = false;
   let hasSubtitle = false;
@@ -299,7 +301,15 @@ export function parseArticle(text: string): Block[] {
       blocks.push({ id: `b${parseUid++}`, type: "list", items });
   };
   let listItems: string[] = [];
+  let inQuote = false;
   for (const line of lines) {
+    if (!line) {
+      flushList(listItems);
+      listItems = [];
+      inQuote = false;
+      continue;
+    }
+    if (!/^>\s?/.test(line)) inQuote = false;
     const heading = line.match(/^(#{1,6})\s*/);
     if (heading) {
       flushList(listItems);
@@ -314,11 +324,11 @@ export function parseArticle(text: string): Block[] {
     } else if (/^>\s?/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({
-        id: `b${parseUid++}`,
-        type: "quote",
-        text: line.replace(/^>\s?/, ""),
-      });
+      const quoteText = line.replace(/^>\s?/, "");
+      const previous = blocks[blocks.length - 1];
+      if (inQuote && previous?.type === "quote") previous.text += `\n${quoteText}`;
+      else blocks.push({ id: `b${parseUid++}`, type: "quote", text: quoteText });
+      inQuote = true;
     } else if (/^!\[([^\]]*)\]\([^)]*\)/.test(line)) {
       flushList(listItems);
       listItems = [];
@@ -329,9 +339,9 @@ export function parseArticle(text: string): Block[] {
         text: imgMatch?.[1] || "图片",
         src: imgMatch?.[2] || undefined,
       });
-    } else if (/^[-*•]\s+/.test(line)) {
-      listItems.push(line.replace(/^[-*•]\s+/, ""));
-    } else if (/^---+$/.test(line)) {
+    } else if (/^(?:[-*•]\s+|\d+(?:[.)]\s+|、\s*))/.test(line)) {
+      listItems.push(line.replace(/^(?:[-*•]\s+|\d+(?:[.)]\s+|、\s*))/, ""));
+    } else if (/^[-*_]{3,}$/.test(line)) {
       flushList(listItems);
       listItems = [];
       blocks.push({ id: `b${parseUid++}`, type: "divider" });

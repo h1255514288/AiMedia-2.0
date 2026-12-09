@@ -19,9 +19,14 @@ export function TemplatePanel() {
             <p className="m-0 text-xs leading-relaxed text-muted-foreground">
               系统已根据文章结构自动选择主题、章节组件、关键词标记和结尾互动区。自动排版模式下正文通过左侧自动预览查看。
             </p>
-            <Button size="small" onClick={() => setLayoutMode("fixed")}>
-              改用固定排版
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" onClick={() => setLayoutMode("fixed")}>
+                浏览排版模板
+              </Button>
+              <Button size="small" type="text" onClick={() => setLayoutMode("fixed")}>
+                改用固定排版
+              </Button>
+            </div>
           </div>
         </Card>
       </section>

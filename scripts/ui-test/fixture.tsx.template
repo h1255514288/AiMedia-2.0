@@ -128,13 +128,19 @@ createRoot(document.getElementById("root")!).render(
     /* @vite-ignore */ "./.baseline-articleHtml.ts"
   );
   for (const t of ARTICLE_TEMPLATES) {
+    // Preserve legacy exports except the intentional journal paragraph-spacing fix.
+    // New typography, Markdown and custom overrides are covered by check:templates.
+    if (!/^t(?:[1-9]|1[0-2])$/.test(t.id)) continue;
     const a = buildInlineHtml(SAMPLE_ARTICLE_BLOCKS, t, t.accent, {});
-    const b = baselineHtml.buildInlineHtml(
+    const baseline = baselineHtml.buildInlineHtml(
       SAMPLE_ARTICLE_BLOCKS,
       t,
       t.accent,
       {},
     );
+    const b = t.layout === 'journal'
+      ? baseline.replaceAll('margin:0 0 12px;text-align:justify', 'margin:0 0 18px;text-align:justify')
+      : baseline;
     if (a !== b) throw new Error("HTML export changed: " + t.id);
   }
   const { renderDesignPng } = await import("../../src/utils/renderDesignPng");

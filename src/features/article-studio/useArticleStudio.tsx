@@ -1,7 +1,8 @@
 import type { LibraryImage } from "@/components/ImageLibraryModal";
 import { Modal,message } from "@/components/shared/controls";
 import type { TemplateDesign } from "@/data/articleTemplates";
-import { ARTICLE_TEMPLATES,templatePaperBg } from "@/data/articleTemplates";
+import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
+import { templateVariables } from "@/utils/templatePresentation";
 import type { ArticleHistoryItem,StoredBlock } from "@/data/localStore";
 import {
 addUsage,
@@ -19,6 +20,8 @@ saveQueueItem,
 updateArticleHistoryStatus,
 } from "@/data/localStore";
 import type { PromptSet } from "@/data/promptSets";
+import type { WritingProfile } from "@/data/writingProfiles";
+import { WRITING_PRESETS, loadWritingPreferences, normalizeWordCount, normalizeWritingProfile, saveWritingPreferences, writingPreset } from "@/data/writingProfiles";
 import {
 getPromptSet,
 isDefaultPromptSet,
@@ -190,9 +193,23 @@ export function useArticleStudio({
   const [renderingCover, setRenderingCover] = useState(false);
   const coverRenderRef = useRef<HTMLDivElement | null>(null);
   const [account, setAccount] = useState("主账号 · 健康生活");
-  const [style, setStyle] = useState("干货科普");
-  const [words, setWords] = useState("800 字");
-  const [customWords, setCustomWords] = useState(false);
+  const [writingProfile, setWritingProfile] = useState(() => loadWritingPreferences().profile);
+  const [writingProfileSaved, setWritingProfileSaved] = useState(true);
+  const style = WRITING_PRESETS.find((preset) => preset.presetId === writingProfile.presetId)?.name || "自定义写作";
+  const [words, setWords] = useState(() => `${loadWritingPreferences().words} 字`);
+  const [customWords, setCustomWords] = useState(() => ![600, 800, 1200, 2000, 3000].includes(loadWritingPreferences().words));
+  const patchWritingProfile = (patch: Partial<WritingProfile>) => {
+    setWritingProfile((current) => normalizeWritingProfile({ ...current, ...patch }));
+  };
+  const selectWritingPreset = (presetId: string) => setWritingProfile(writingPreset(presetId));
+  useEffect(() => {
+    try {
+      saveWritingPreferences(writingProfile, words);
+      setWritingProfileSaved(true);
+    } catch {
+      setWritingProfileSaved(false);
+    }
+  }, [writingProfile, words]);
   const [generating, setGenerating] = useState(false);
   const generation = useGenerationFeedback();
   useEffect(()=>{
@@ -223,7 +240,10 @@ export function useArticleStudio({
   const [history, setHistory] = useState<ArticleHistoryItem[]>(() =>
     loadArticleHistory(),
   );
-  const [templateId, setTemplateId] = useState("t1");
+  const [templateId, setTemplateId] = useState(() => localStorage.getItem("wangaohui:lastArticleTemplate") || "t1");
+  useEffect(() => {
+    localStorage.setItem("wangaohui:lastArticleTemplate", templateId);
+  }, [templateId]);
   const [tplCat, setTplCat] = useState("全部");
   const [tplPreview, setTplPreview] = useState<TemplateDesign | null>(null);
   const [tplCustom, setTplCustom] = useState<Record<string, string>>(() => {
@@ -321,20 +341,7 @@ export function useArticleStudio({
           currentAccent,
           liveOverrides,
         );
-  const paperStyle = {
-    "--tpl-accent": currentAccent,
-    "--tpl-custom-bg": templatePaperBg(effective),
-    "--tpl-font-size": `${liveOverrides.fontSize ?? 15}px`,
-    "--tpl-line-height": `${liveOverrides.lineHeight ?? (effective.layout === "journal" ? 2.05 : 1.9)}`,
-    "--tpl-letter-spacing": `${liveOverrides.letterSpacing ?? 0}em`,
-    "--tpl-indent": liveOverrides.indent ? "2em" : "0em",
-    "--tpl-body-color":
-      liveOverrides.bodyColor ||
-      (effective.paper === "dark" ? "#c9d2df" : "#333a48"),
-    "--tpl-title-color":
-      liveOverrides.titleColor ||
-      (effective.paper === "dark" ? "#ffffff" : "#1f2430"),
-  } as React.CSSProperties;
+  const paperStyle = templateVariables(effective, currentAccent, liveOverrides);
   const visibleTemplates = useMemo(() => {
     if (tplCat === "全部") return [...ARTICLE_TEMPLATES, ...customTemplates];
     if (tplCat === "收藏") {
@@ -466,6 +473,8 @@ export function useArticleStudio({
       list: effective.list,
       layout: effective.layout,
       serif: effective.serif,
+      typography: effective.typography,
+      tags: effective.tags,
     };
     persistCustomTemplates([...customTemplates, nt]);
     persistOverrides({
@@ -762,6 +771,12 @@ export function useArticleStudio({
     );
     if (h.templateId) setTemplateId(h.templateId);
     if (h.layoutMode) setLayoutMode(h.layoutMode);
+    if (h.writingProfile) setWritingProfile(normalizeWritingProfile(h.writingProfile));
+    if (h.wordCount !== undefined) {
+      const count = normalizeWordCount(h.wordCount);
+      setWords(`${count} 字`);
+      setCustomWords(![600, 800, 1200, 2000, 3000].includes(count));
+    }
     setGenerated(true);
     messageApi.success(`已载入「${h.title}」到编辑器`);
   };
@@ -826,6 +841,8 @@ export function useArticleStudio({
       layoutMode,
       html: payload.html,
       kind: contentType === "sticker" ? "sticker" : "article",
+      writingProfile: previous?.writingProfile || (contentType === "article" ? { ...writingProfile } : undefined),
+      wordCount: previous?.wordCount ?? (contentType === "article" ? normalizeWordCount(words) : undefined),
       blocks: blocks as unknown as StoredBlock[],
       images:
         contentType === "sticker"
@@ -2135,10 +2152,11 @@ export function useArticleStudio({
       const result = await window.wangaohui.generateArticle({
         requestId:generation.requestId(),
         sourceText:modelSource,
-        words,
+        words: normalizeWordCount(words),
         writingReference,
-        audience:'关注职场、关系和自我成长的成年读者',
-        category:style,
+        writingBrief: { ...writingProfile },
+        audience: writingProfile.audience,
+        category: writingProfile.tone,
         useWritingSkill,
         writingSkillKey,
       });
@@ -2193,6 +2211,8 @@ export function useArticleStudio({
         time: new Date().toISOString(),
         tag: style,
         source: "studio",
+        writingProfile: { ...writingProfile },
+        wordCount: normalizeWordCount(words),
         templateId: template.id,
         layoutMode,
         blocks: finalBlocks as unknown as StoredBlock[],
@@ -2311,6 +2331,10 @@ export function useArticleStudio({
     words,
     setCustomWords,
     setWords,
+    writingProfile,
+    writingProfileSaved,
+    patchWritingProfile,
+    selectWritingPreset,
     promptSetId,
     usePromptSet,
     promptSets,

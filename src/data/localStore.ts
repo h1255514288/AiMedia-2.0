@@ -231,6 +231,8 @@ export interface ArticleHistoryItem {
   source?: 'studio' | 'automation';
   taskId?: string;
   taskName?: string;
+  writingProfile?: import('./writingProfiles').WritingProfile;
+  wordCount?: number;
   templateId?: string;
   layoutMode?: 'fixed' | 'auto';
   html?: string;

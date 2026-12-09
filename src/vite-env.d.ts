@@ -104,6 +104,25 @@ interface AiResult {
   }>;
 }
 
+interface ArticleGenerationPayload {
+  sourceText: string;
+  requestId?: string;
+  words?: string | number;
+  provider?: string;
+  audience?: string;
+  category?: string;
+  writingReference?: string;
+  writingBrief?: {
+    domain?: string;
+    audience?: string;
+    tone?: string;
+    purpose?: string;
+    requirements?: string;
+  };
+  useWritingSkill?: boolean;
+  writingSkillKey?: string;
+}
+
 interface UpdateStatusPayload {
   status?:
     | "checking"
@@ -252,7 +271,7 @@ interface Window {
         message: string;
       }) => void,
     ) => () => void;
-    generateArticle: (payload: Record<string, unknown>) => Promise<AiResult>;
+    generateArticle: (payload: ArticleGenerationPayload) => Promise<AiResult>;
     winMinimize: () => Promise<void>;
     winMaximize: () => Promise<void>;
     winClose: () => Promise<void>;

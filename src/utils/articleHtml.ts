@@ -1,12 +1,20 @@
-import { templatePaperBg } from '../data/articleTemplates';
+import { templatePaperBg, templateTypography } from '../data/articleTemplates';
 import type { TemplateDesign } from '../data/articleTemplates';
 import type { ThemeOverrides } from '../data/themeOverrides';
+import { renderInlineText } from './inlineText';
 
 interface HtmlBlock {
   type: string;
   text?: string;
   items?: string[];
   src?: string;
+}
+
+/** The journal drops only the first paragraph's plain initial, never Markdown syntax. */
+export function journalDropCapIndex(blocks: readonly HtmlBlock[]): number {
+  const index = blocks.findIndex((block) => block.type === 'p');
+  const text = blocks[index]?.text || '';
+  return text.length > 0 && !/^[`*_\[]/.test(text) ? index : -1;
 }
 
 /**
@@ -82,10 +90,11 @@ export function buildInlineHtml(
   const h2Text = opts.titleColor || (dark ? '#ffffff' : isCustom ? accent : '#1f2430');
   const borderLight = dark ? '#2a3446' : '#eef0f6';
   const serifFont = serif ? `font-family:${SERIF_FONT};` : '';
-  const fontPx = opts.fontSize ?? 15;
+  const defaults = templateTypography(template);
+  const fontPx = opts.fontSize ?? defaults.fontSize;
   const fontSize = `${fontPx}px`;
-  const lineHeight = opts.lineHeight ?? (template.layout === 'journal' ? 2.05 : 1.9);
-  const letterSpacing = opts.letterSpacing ? `${opts.letterSpacing}em` : '0em';
+  const lineHeight = opts.lineHeight ?? defaults.lineHeight;
+  const letterSpacing = `${opts.letterSpacing ?? defaults.letterSpacing}em`;
   const indentStyle = opts.indent ? 'text-indent:2em;' : '';
 
   /** accent 占 share（0~1），其余混合到 base，等价于 color-mix(in srgb, accent share%, base) */
@@ -93,22 +102,22 @@ export function buildInlineHtml(
   const accentGradient = `linear-gradient(135deg,${accent},${mix(accent, '#ffffff', 0.4)})`;
 
   let stepNo = 0;
-  let firstP = true;
+  const dropCapBlock = template.layout === 'journal' ? blocks[journalDropCapIndex(blocks)] : undefined;
 
   const renderTitle = (t: string, inBanner?: boolean): string => {
     const c = inBanner ? '#ffffff' : title;
     const base = `font-size:${Math.round(fontPx * 1.53)}px;font-weight:700;line-height:1.45;margin:0 0 8px;color:${c};${serifFont}`;
     switch (template.title) {
       case 'bar-left':
-        return `<h1 style="${base};padding-left:14px;border-left:4px solid ${accent};">${esc(t)}</h1>`;
+        return `<h1 style="${base};padding-left:14px;border-left:4px solid ${accent};">${renderInlineText(t)}</h1>`;
       case 'center-deco':
-        return `<h1 style="${base};text-align:center;letter-spacing:3px;"><span style="display:inline-block;width:26px;height:2px;background:${accent};vertical-align:middle;margin:0 12px;"></span>${esc(t)}<span style="display:inline-block;width:26px;height:2px;background:${accent};vertical-align:middle;margin:0 12px;"></span></h1>`;
+        return `<h1 style="${base};text-align:center;letter-spacing:3px;"><span style="display:inline-block;width:26px;height:2px;background:${accent};vertical-align:middle;margin:0 12px;"></span>${renderInlineText(t)}<span style="display:inline-block;width:26px;height:2px;background:${accent};vertical-align:middle;margin:0 12px;"></span></h1>`;
       case 'badge':
-        return `<h1 style="${base}"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${accent};margin-right:10px;vertical-align:middle;"></span>${esc(t)}</h1>`;
+        return `<h1 style="${base}"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${accent};margin-right:10px;vertical-align:middle;"></span>${renderInlineText(t)}</h1>`;
       case 'underline':
-        return `<h1 style="${base};text-align:center;padding-bottom:12px;">${esc(t)}<span style="display:block;width:64px;height:3px;border-radius:2px;background:${accent};margin:10px auto 0;"></span></h1>`;
+        return `<h1 style="${base};text-align:center;padding-bottom:12px;">${renderInlineText(t)}<span style="display:block;width:64px;height:3px;border-radius:2px;background:${accent};margin:10px auto 0;"></span></h1>`;
       default:
-        return `<h1 style="${base}">${esc(t)}</h1>`;
+        return `<h1 style="${base}">${renderInlineText(t)}</h1>`;
     }
   };
 
@@ -117,7 +126,7 @@ export function buildInlineHtml(
     const isTimeline = template.layout === 'timeline';
     const numbered = isSteps || template.h2 === 'number';
     const no = numbered ? ++stepNo : 0;
-    let inner = esc(t);
+    let inner = renderInlineText(t);
     let style = `font-size:${Math.round(fontPx * 1.13)}px;font-weight:600;margin:22px 0 10px;color:${h2Text};`;
     let connector = '';
 
@@ -169,7 +178,7 @@ export function buildInlineHtml(
   };
 
   const renderQuote = (t: string): string => {
-    const q = esc(t);
+    const q = renderInlineText(t);
     switch (template.quote) {
       case 'big-quote':
         return `<div style="border-left:none;background:${tint(0.06)};position:relative;padding:20px 16px 12px 22px;border-radius:0 8px 8px 0;margin:14px 0;font-size:${fontSize};color:${bodyText};${serifFont}"><span style="float:left;font-size:44px;color:${accent};font-family:Georgia,serif;line-height:1;margin:-4px 6px 0 -6px;">“</span>${q}</div>`;
@@ -178,22 +187,22 @@ export function buildInlineHtml(
       case 'bracket':
         return `<div style="border:1px solid ${mix(accent, '#ffffff', 0.75)};border-left:3px solid ${accent};background:${mix(accent, '#faf3e8', 0.94)};padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0;font-size:${fontSize};color:${bodyText};${serifFont}">${q}</div>`;
       default:
-        return `<div style="border-left:3px solid ${accent};background:${tint(0.06)};padding:10px 14px;border-radius:0 8px 8px 0;color:${mix(accent, '#333333', 0.52)};margin:14px 0;font-size:${fontSize};${serifFont}">${q}</div>`;
+        return `<div style="border-left:3px solid ${accent};background:${tint(0.06)};padding:10px 14px;border-radius:0 8px 8px 0;color:${opts.bodyColor || mix(accent, '#333333', 0.52)};margin:14px 0;font-size:${fontSize};${serifFont}">${q}</div>`;
     }
   };
 
   const renderCard = (t: string): string => {
     switch (template.card) {
       case 'side-bar':
-        return `<div style="border:1px solid ${tint(0.18)};border-left:4px solid ${accent};background:${tint(0.07)};border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${esc(t)}</div>`;
+        return `<div style="border:1px solid ${tint(0.18)};border-left:4px solid ${accent};background:${tint(0.07)};border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${renderInlineText(t)}</div>`;
       case 'top-bar':
-        return `<div style="border:1px solid ${tint(0.16)};border-top:4px solid ${accent};background:${tint(0.06)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${esc(t)}</div>`;
+        return `<div style="border:1px solid ${tint(0.16)};border-top:4px solid ${accent};background:${tint(0.06)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${renderInlineText(t)}</div>`;
       case 'dashed':
-        return `<div style="border:1px dashed ${mix(accent, '#ffffff', 0.58)};background:${tint(0.05)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${esc(t)}</div>`;
+        return `<div style="border:1px dashed ${mix(accent, '#ffffff', 0.58)};background:${tint(0.05)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${renderInlineText(t)}</div>`;
       case 'glass':
-        return `<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);color:${dark ? '#c9d2df' : bodyText};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};">${esc(t)}</div>`;
+        return `<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.14);color:${bodyText};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};">${renderInlineText(t)}</div>`;
       default:
-        return `<div style="background:${tint(0.07)};border:1px solid ${tint(0.18)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${esc(t)}</div>`;
+        return `<div style="background:${tint(0.07)};border:1px solid ${tint(0.18)};border-radius:10px;padding:12px 16px;margin:14px 0;font-size:${fontSize};color:${bodyText};">${renderInlineText(t)}</div>`;
     }
   };
 
@@ -216,13 +225,13 @@ export function buildInlineHtml(
     const base = 'text-align:center;padding:14px 18px;margin-top:20px;font-size:15px;font-weight:500;';
     switch (template.ctaStyle) {
       case 'pill':
-        return `<div style="${base};background:${accentGradient};color:#fff;border-radius:999px;">${esc(t)}</div>`;
+        return `<div style="${base};background:${accentGradient};color:#fff;border-radius:999px;">${renderInlineText(t)}</div>`;
       case 'dark':
-        return `<div style="${base};background:#1f2430;color:#fff;border-radius:10px;">${esc(t)}</div>`;
+        return `<div style="${base};background:#1f2430;color:#fff;border-radius:10px;">${renderInlineText(t)}</div>`;
       case 'outline':
-        return `<div style="${base};background:transparent;border:1px solid ${accent};color:${accent};border-radius:10px;">${esc(t)}</div>`;
+        return `<div style="${base};background:transparent;border:1px solid ${accent};color:${accent};border-radius:10px;">${renderInlineText(t)}</div>`;
       default:
-        return `<div style="${base};background:${accentGradient};color:#fff;border-radius:10px;">${esc(t)}</div>`;
+        return `<div style="${base};background:${accentGradient};color:#fff;border-radius:10px;">${renderInlineText(t)}</div>`;
     }
   };
 
@@ -230,12 +239,12 @@ export function buildInlineHtml(
     const lis = items
       .map((item, i) => {
         if (template.list === 'number') {
-          return `<li style="position:relative;padding:6px 0 6px 30px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:0;top:9px;width:18px;height:18px;border-radius:50%;background:${accent};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;">${i + 1}</span>${esc(item)}</li>`;
+          return `<li style="position:relative;padding:6px 0 6px 30px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:0;top:9px;width:18px;height:18px;border-radius:50%;background:${accent};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;">${i + 1}</span>${renderInlineText(item)}</li>`;
         }
         if (template.list === 'check') {
-          return `<li style="position:relative;padding:6px 0 6px 26px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:2px;top:7px;color:${accent};font-weight:700;">✓</span>${esc(item)}</li>`;
+          return `<li style="position:relative;padding:6px 0 6px 26px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:2px;top:7px;color:${accent};font-weight:700;">✓</span>${renderInlineText(item)}</li>`;
         }
-        return `<li style="position:relative;padding:6px 0 6px 26px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:6px;top:16px;width:8px;height:8px;border-radius:50%;background:${accent};"></span>${esc(item)}</li>`;
+        return `<li style="position:relative;padding:6px 0 6px 26px;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="position:absolute;left:6px;top:16px;width:8px;height:8px;border-radius:50%;background:${accent};"></span>${renderInlineText(item)}</li>`;
       })
       .join('');
     return `<ul style="margin:12px 0;padding:0;list-style:none;">${lis}</ul>`;
@@ -274,7 +283,7 @@ export function buildInlineHtml(
     const chips = items
       .map(
         (item) =>
-          `<span style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:13px;font-weight:500;background:${tint(0.1)};color:${accent};border:1px solid ${mix(accent, '#ffffff', 0.75)};">${esc(item)}</span>`,
+          `<span style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:13px;font-weight:500;background:${tint(0.1)};color:${accent};border:1px solid ${mix(accent, '#ffffff', 0.75)};">${renderInlineText(item)}</span>`,
       )
       .join('');
     return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">${chips}</div>`;
@@ -286,21 +295,20 @@ export function buildInlineHtml(
         return renderTitle(b.text || '', ctx.inBanner);
       case 'subtitle': {
         const c = ctx.inBanner ? 'rgba(255,255,255,0.85)' : '#8a93a6';
-        return `<div style="color:${c};font-size:13px;margin-bottom:18px;${serif ? 'text-align:center;' : ''}">${esc(b.text || '')}</div>`;
+        return `<div style="color:${c};font-size:13px;margin-bottom:18px;${serif ? 'text-align:center;' : ''}">${renderInlineText(b.text || '')}</div>`;
       }
       case 'h2':
         return renderH2(b.text || '', ctx.inCard);
       case 'p': {
-        if (template.layout === 'journal' && firstP) {
-          firstP = false;
+        if (b === dropCapBlock) {
           const t = b.text || '';
-          if (t.length > 0) {
-            const first = t[0];
-            const rest = t.slice(1);
-            return `<p style="font-size:${fontSize};line-height:${lineHeight};letter-spacing:${letterSpacing};${indentStyle}color:${bodyText};margin:0 0 18px;text-align:justify;${serifFont}"><span style="float:left;font-size:46px;line-height:1;font-weight:700;color:${accent};margin:6px 8px 0 0;">${esc(first)}</span>${esc(rest)}</p>`;
+          if (t.length > 0 && !/^[`*_\[]/.test(t)) {
+            const [first, ...remaining] = Array.from(t);
+            const rest = remaining.join('');
+            return `<p style="font-size:${fontSize};line-height:${lineHeight};letter-spacing:${letterSpacing};${indentStyle}color:${bodyText};margin:0 0 18px;text-align:justify;${serifFont}"><span style="float:left;font-size:46px;line-height:1;font-weight:700;color:${accent};margin:6px 8px 0 0;">${esc(first)}</span>${renderInlineText(rest)}</p>`;
           }
         }
-        return `<p style="font-size:${fontSize};line-height:${lineHeight};letter-spacing:${letterSpacing};${indentStyle}color:${bodyText};margin:0 0 12px;text-align:justify;${serifFont}">${esc(b.text || '')}</p>`;
+        return `<p style="font-size:${fontSize};line-height:${lineHeight};letter-spacing:${letterSpacing};${indentStyle}color:${bodyText};margin:0 0 ${template.layout === 'journal' ? 18 : 12}px;text-align:justify;${serifFont}">${renderInlineText(b.text || '')}</p>`;
       }
       case 'quote':
         return renderQuote(b.text || '');
@@ -313,7 +321,7 @@ export function buildInlineHtml(
       case 'badges':
         return renderBadges(b.items);
       case 'tip':
-        return `<div style="display:flex;gap:10px;align-items:flex-start;background:${dark ? '#1d2532' : tint(0.08)};border:1px solid ${dark ? '#3a4659' : tint(0.28)};border-radius:10px;padding:12px 14px;margin:14px 0;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="background:${accent};color:#fff;font-size:12px;padding:2px 8px;border-radius:6px;flex-shrink:0;line-height:20px;">提示</span><span>${esc(b.text || '')}</span></div>`;
+        return `<div style="display:flex;gap:10px;align-items:flex-start;background:${dark ? '#1d2532' : tint(0.08)};border:1px solid ${dark ? '#3a4659' : tint(0.28)};border-radius:10px;padding:12px 14px;margin:14px 0;font-size:${fontSize};line-height:${lineHeight};color:${bodyText};"><span style="background:${accent};color:#fff;font-size:12px;padding:2px 8px;border-radius:6px;flex-shrink:0;line-height:20px;">提示</span><span>${renderInlineText(b.text || '')}</span></div>`;
       case 'image':
         if (b.src) {
           const cap = b.text
@@ -329,7 +337,7 @@ export function buildInlineHtml(
       case 'cta':
         return renderCta(b.text || '');
       default:
-        return `<p style="font-size:${fontSize};line-height:${lineHeight};color:${bodyText};margin:0 0 12px;">${esc(b.text || '')}</p>`;
+        return `<p style="font-size:${fontSize};line-height:${lineHeight};color:${bodyText};margin:0 0 12px;">${renderInlineText(b.text || '')}</p>`;
     }
   };
 
@@ -386,7 +394,7 @@ export function buildInlineHtml(
       .filter((b) => b.type === 'h2')
       .map(
         (b, i) =>
-          `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed ${tint(0.16)};font-size:14px;color:${bodyText};"><span style="flex-shrink:0;width:22px;height:22px;border-radius:50%;background:${tint(0.12)};color:${accent};display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">${i + 1}</span><span>${esc(b.text || '')}</span></div>`,
+          `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed ${tint(0.16)};font-size:14px;color:${bodyText};"><span style="flex-shrink:0;width:22px;height:22px;border-radius:50%;background:${tint(0.12)};color:${accent};display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">${i + 1}</span><span>${renderInlineText(b.text || '')}</span></div>`,
       )
       .join('');
     const tocHtml =

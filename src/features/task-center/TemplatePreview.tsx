@@ -7,7 +7,7 @@ Space,
 } from "@/components/shared/controls";
 import StickerBodyCard from "@/components/StickerBodyCard";
 import type { TemplateDesign } from "@/data/articleTemplates";
-import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
+import { allArticleTemplates, resolveArticleTemplate } from "@/data/templateCatalog";
 import { SAMPLE_ARTICLE_BLOCKS } from "@/data/sampleArticle";
 import type { StickerCoverTemplate } from "@/data/stickerTemplates";
 import { allCoverTemplates } from "@/data/stickerTemplates";
@@ -70,8 +70,9 @@ export function TemplatePreview({
             </div>
           );
         }
-        const tpl = (previewTpl() as TemplateDesign) || ARTICLE_TEMPLATES[0];
-        const accent = previewAccent || tpl.accent;
+        const selected = previewTpl() as TemplateDesign | undefined;
+        const presentation = selected ? resolveArticleTemplate(selected.id, previewAccent) : null;
+        const accent = presentation?.accent || "#2F54EB";
         return (
           <div>
             <Space style={{ marginBottom: 8 }}>
@@ -83,18 +84,21 @@ export function TemplatePreview({
                   setPreviewTplId(v);
                   form.setFieldsValue({ templateId: v });
                 }}
-                options={ARTICLE_TEMPLATES.map((x) => ({
+                options={allArticleTemplates().map((x) => ({
                   value: x.id,
-                  label: x.name,
+                  label: x.category === "我的模板" ? `${x.name} · 我的模板` : x.name,
                 }))}
               />
               <ColorPicker
                 size="small"
                 value={accent}
-                onChange={(c) => setPreviewAccent(c.toHexString())}
+                onChange={(c) => {
+                  setPreviewAccent(c.toHexString());
+                  form.setFieldsValue({ accent: c.toHexString() });
+                }}
               />
             </Space>
-            <div
+            {!presentation ? <p role="alert">排版模板已删除或不可用，请重新选择模板。</p> : <div
               style={{
                 border: "1px solid #e5e7eb",
                 borderRadius: 10,
@@ -106,11 +110,12 @@ export function TemplatePreview({
               dangerouslySetInnerHTML={{
                 __html: buildInlineHtml(
                   SAMPLE_ARTICLE_BLOCKS as never[],
-                  tpl,
+                  presentation.template,
                   accent,
+                  presentation.overrides,
                 ),
               }}
-            />
+            />}
           </div>
         );
       })()}
