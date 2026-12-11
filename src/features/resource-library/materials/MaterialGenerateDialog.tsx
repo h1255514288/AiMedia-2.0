@@ -90,7 +90,7 @@ export function MaterialGenerateDialog() {
       )}
       <Field
         label="账号定位 / 主题"
-        hint="留空时使用默认「万稿汇」工具推广定位。"
+        hint="留空时使用通用知识与实用内容定位；可以明确读者、主题和期望行动。"
       >
         <Textarea
           rows={4}

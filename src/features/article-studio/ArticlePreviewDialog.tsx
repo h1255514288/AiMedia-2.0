@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Modal,Switch } from "@/components/shared/controls";
-import { templateClasses } from "@/data/articleTemplates";
-import { renderArticleBody } from "./article-renderer";
+import { buildInlineHtml } from "@/utils/articleHtml";
+import { handleArticleLink } from "@/utils/articleLinks";
 import { useArticleWorkspace } from "./workspace-context";
 
 export function ArticlePreviewDialog() {
@@ -11,8 +11,7 @@ export function ArticlePreviewDialog() {
     darkPreview,
     setDarkPreview,
     effective,
-    isCustom,
-    paperStyle,
+    currentAccent,
     liveOverrides,
     blocks,
     contentType,
@@ -52,17 +51,15 @@ export function ArticlePreviewDialog() {
         )}
       </div>
       <div
-        className={`phone-frame ${!autoLayout ? templateClasses(effective, isCustom) : ""} ${!autoLayout && darkPreview ? "wechat-dark" : ""}`}
-        style={autoLayout ? undefined : paperStyle}
+        className="phone-frame"
+        onClick={handleArticleLink}
       >
-        {!autoLayout && liveOverrides.customCSS ? (
-          <style>{liveOverrides.customCSS}</style>
-        ) : null}
-        {autoLayout ? (
-          <div dangerouslySetInnerHTML={{ __html: skillLayout.html }} />
-        ) : (
-          renderArticleBody(blocks, effective)
-        )}
+        <div dangerouslySetInnerHTML={{ __html: autoLayout ? skillLayout.html : buildInlineHtml(
+          blocks,
+          darkPreview ? { ...effective, paper: "dark" } : effective,
+          currentAccent,
+          darkPreview ? { ...liveOverrides, bodyColor: "#c9d2df", titleColor: "#ffffff" } : liveOverrides,
+        ) }} />
       </div>
     </Modal>
   );

@@ -12,6 +12,10 @@ import { useRemoveAi } from "./useRemoveAi";
 import { RemoveAiDialog } from "./RemoveAiDialog";
 import { TOOLBAR } from "./model";
 import { useArticleWorkspace } from "./workspace-context";
+import { useEffect, useState } from "react";
+import { ArticleCompositionPanel } from "./ArticleCompositionPanel";
+import { useEditorialRewrite } from "./useEditorialRewrite";
+import { EditorialRewriteDialog } from "./EditorialRewriteDialog";
 export function ArticleEditor() {
   const {
     removeAiText,
@@ -24,8 +28,25 @@ export function ArticleEditor() {
     setPreviewOpen,
     saveEdit,
     addBlock,
+    blocks, generating, renderingCover, pushLoading,
+    insertCompositionImages, moveCompositionImage, captionCompositionImage, coverCompositionImage, removeBlock,
+    messageApi,
+    compositionDocumentId,
+    rewriteBlocks, adoptEditorialRewrite,
   } = useArticleWorkspace();
+  const [compositionOpen, setCompositionOpen] = useState(false);
+  useEffect(() => { setCompositionOpen(false); }, [compositionDocumentId]);
+  const locateBlock = (id: string) => {
+    setCompositionOpen(false);
+    window.setTimeout(() => {
+      const target = [...document.querySelectorAll<HTMLElement>('.creation-article-editor .article-paper [data-article-block-id]')]
+        .find(element => element.dataset.articleBlockId === id);
+      if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus({ preventScroll: true }); }
+      else messageApi.info('当前排版将这段内容合并到封面，请在文章顶部查看。');
+    }, 120);
+  };
   const removeAi = useRemoveAi(removeAiText, adoptRemoveAi);
+  const rewrite = useEditorialRewrite({ blocks: rewriteBlocks, documentId: compositionDocumentId, onAdopt: adoptEditorialRewrite });
   return (
     <section className="creation-article-editor">
       <Card
@@ -64,9 +85,13 @@ export function ArticleEditor() {
           <div className="creation-editor-toolbar">
             <p>点击内容直接编辑，按需插入新的模块。</p>
             <Space>
+              {contentType === 'article' && <Button
+                disabled={!blocks.length || generating || renderingCover || pushLoading}
+                onClick={() => { saveEdit(); setCompositionOpen(true); }}
+              >图文编排</Button>}
               <Button
-                disabled={!removeAiText.trim()}
-                onClick={() => void removeAi.show()}
+                disabled={!removeAiText.trim() || generating || renderingCover || pushLoading}
+                onClick={() => { saveEdit(); void rewrite.show(); }}
               >
                 去 AI / 降低 AI 痕迹
               </Button>
@@ -92,6 +117,11 @@ export function ArticleEditor() {
         </>
       </Card>
       <RemoveAiDialog flow={removeAi} />
+      <EditorialRewriteDialog flow={rewrite} onOpenQiling={() => { void rewrite.close(); void removeAi.show(); }} />
+      <ArticleCompositionPanel key={compositionDocumentId} open={compositionOpen && contentType === 'article'} onClose={() => setCompositionOpen(false)}
+        blocks={blocks} busy={generating || renderingCover || pushLoading} onInsert={insertCompositionImages}
+        onMove={moveCompositionImage} onCaption={captionCompositionImage} onRemove={removeBlock}
+        onCover={coverCompositionImage} onLocate={locateBlock} />
     </section>
   );
 }

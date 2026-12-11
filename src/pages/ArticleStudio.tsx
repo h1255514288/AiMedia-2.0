@@ -12,18 +12,27 @@ import { TemplatePreviewDialog } from "@/features/article-studio/TemplatePreview
 import { useArticleStudio } from "@/features/article-studio/useArticleStudio";
 import { ArticleWorkspaceProvider } from "@/features/article-studio/workspace-context";
 import type { ArticleHistoryItem } from "@/data/localStore";
+import type { StudioImage } from "@/data/studioDraft";
+import type { WritingProfile } from "@/data/writingProfiles";
 export default function ArticleStudio({
   active = true,
   pendingArticle,
   onConsumePending,
   pendingEditArticle,
   onConsumePendingEdit,
+  pendingTemplate, onConsumePendingTemplate, pendingImage, onConsumePendingImage, onOpenMedia, onOpenAccounts,
 }: {
   active?: boolean;
-  pendingArticle?: { title: string; content: string; images?: string[] } | null;
+  pendingArticle?: { title: string; content: string; images?: string[]; writingProfile?: WritingProfile; writingReference?: string } | null;
   onConsumePending?: () => void;
   pendingEditArticle?: ArticleHistoryItem | null;
   onConsumePendingEdit?: () => void;
+  pendingTemplate?: string | null;
+  onConsumePendingTemplate?: () => void;
+  pendingImage?: StudioImage | null;
+  onConsumePendingImage?: () => void;
+  onOpenMedia?: () => void;
+  onOpenAccounts?: () => void;
 } = {}) {
   const workspace = useArticleStudio({
     active,
@@ -31,6 +40,7 @@ export default function ArticleStudio({
     onConsumePending,
     pendingEditArticle,
     onConsumePendingEdit,
+    pendingTemplate, onConsumePendingTemplate, pendingImage, onConsumePendingImage,
   });
   const { contextHolder } = workspace;
   return (
@@ -40,6 +50,9 @@ export default function ArticleStudio({
         <CreationWorkflow
           incomingArticle={pendingArticle}
           incomingHistory={pendingEditArticle}
+          incomingImage={pendingImage}
+          onOpenMedia={onOpenMedia}
+          onOpenAccounts={onOpenAccounts}
         />
 
         <ArticlePreviewDialog />

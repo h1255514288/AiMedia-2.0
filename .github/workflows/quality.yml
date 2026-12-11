@@ -1,0 +1,81 @@
+name: Content and template checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  content-and-templates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:secrets
+      - run: npm run build
+      - run: npm run check:content
+      - run: npm run check:templates
+      - run: npm run check:pipeline
+      - run: npm run check:skills
+      - run: npm run check:media
+      - run: npm run check:workflow
+      - run: npm run check:studio-state
+      - run: npm run check:composition
+      - run: npm run check:rewrite
+      - run: npm run check:rewrite-state
+      - run: npm run check:history-draft
+      - run: npm run check:local-test-policy
+      - run: npm run check:nsis-template
+      - run: npm run check:wechat-publish
+      - run: npm run check:research
+      - run: npm run check:structure
+      - run: npm run check:gallery
+      - name: Check creation and template interactions with mocked services
+        shell: bash
+        run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort > .tmp-quality-vite.log 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+          node node_modules/wait-on/bin/wait-on http://127.0.0.1:5173
+          # The hosted runner cannot use Electron's setuid helper. These isolated
+          # test windows use mocked services; the application build is unchanged.
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/creation-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/content-template-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/studio-workflow-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/composition-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/rewrite-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/publish-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/research-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/gallery-ui-check.cjs
+      - name: Keep test screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: content-template-diagnostics
+          path: |
+            .tmp-creation-check/
+            .tmp-content-template-ui/
+            .tmp-studio-workflow-ui/
+            .tmp-composition-ui/
+            .tmp-rewrite-ui/
+            .tmp-publish-check/
+            .tmp-research-ui/
+            .tmp-gallery-ui/
+            .tmp-quality-vite.log
+          include-hidden-files: true
+          if-no-files-found: ignore

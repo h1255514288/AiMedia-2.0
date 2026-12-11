@@ -1,7 +1,7 @@
 import { message, Modal, Tag } from "@/components/shared/controls";
 import { Form } from "@/components/shared/task-form";
 import type { TemplateDesign } from "@/data/articleTemplates";
-import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
+import { allArticleTemplates, resolveArticleTemplate } from "@/data/templateCatalog";
 import type { HostTaskItem, StoredBlock } from "@/data/localStore";
 import { candidateBlocks, documentText } from "@/features/article-studio/remove-ai-model";
 import type { Block as ArticleBlock } from "@/features/article-studio/model";
@@ -86,7 +86,7 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
   const [skillOptions, setSkillOptions] = useState<InstalledSkill[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewTplId, setPreviewTplId] = useState("");
-  const [previewAccent, setPreviewAccent] = useState("#2F54EB");
+  const [previewAccent, setPreviewAccent] = useState("");
   const [cardList, setCardList] = useState<
     Array<{ heading: string; text: string }>
   >([]);
@@ -193,6 +193,9 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
       }
       const contentType =
         values.contentType === "sticker" ? "sticker" : "article";
+      if (contentType === "article" && values.layoutMode === "fixed") {
+        resolveArticleTemplate(String(values.templateId || ""), values.accent as string | undefined);
+      }
       if (
         contentType === "sticker" &&
         platform !== "公众号" &&
@@ -666,6 +669,11 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
   };
 
   const generateArticleHtml = async (t: HostTaskItem, sourceText: string) => {
+    const presentation = t.layoutMode === "auto"
+      ? null
+      : resolveArticleTemplate(t.templateId, t.accent);
+    const localSkills = t.layoutMode === "auto" ? await window.wangaohui?.skillsList?.() : null;
+    const layoutTheme = localSkills?.skills?.find(skill => skill.key === t.layoutSkillKey && skill.type === 'layout')?.themeId;
     sourceText = sanitizeSourceText(sourceText);
     if (looksLikePrompt(sourceText)) {
       throw new Error(
@@ -730,16 +738,14 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
       );
       insertImages(blocks, images);
     }
-    const tpl =
-      ARTICLE_TEMPLATES.find((x) => x.id === t.templateId) ||
-      ARTICLE_TEMPLATES[0];
     const html =
       t.layoutMode === "auto"
-        ? buildSkillInlineHtml(blocks).html
+        ? buildSkillInlineHtml(blocks, { themeId: layoutTheme }).html
         : buildInlineHtml(
             blocks.filter((b) => b.type !== "title") as never[],
-            tpl,
-            t.accent || tpl.accent,
+            presentation!.template,
+            presentation!.accent,
+            presentation!.overrides,
           );
     const coverImageUrl =
       t.layoutMode === "auto"
@@ -924,6 +930,9 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
           log: current.log,
         });
         return;
+      }
+      if (fresh.contentType === "article" && fresh.layoutMode !== "auto") {
+        resolveArticleTemplate(fresh.templateId, fresh.accent);
       }
       let preparedWechatSession: PreparedWechatSession | undefined;
       if (fresh.platform === "公众号") {
@@ -1180,14 +1189,21 @@ export function useTaskCenter({ active = true }: { active?: boolean }) {
     return v === "sticker"
       ? allCoverTemplates().find((x) => x.id === previewTplId) ||
           allCoverTemplates()[0]
-      : ARTICLE_TEMPLATES.find((x) => x.id === previewTplId) ||
-          ARTICLE_TEMPLATES[0];
+      : allArticleTemplates().find((x) => x.id === previewTplId);
   };
 
   const openPreview = () => {
     const v = form.getFieldValue("templateId");
+    if (form.getFieldValue("contentType") !== "sticker") {
+      try {
+        resolveArticleTemplate(String(v || ""), form.getFieldValue("accent"));
+      } catch (error) {
+        messageApi.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
+    }
     setPreviewTplId(String(v || ""));
-    setPreviewAccent(form.getFieldValue("accent") || "#2F54EB");
+    setPreviewAccent(form.getFieldValue("accent") || "");
     setPreviewOpen(true);
   };
 

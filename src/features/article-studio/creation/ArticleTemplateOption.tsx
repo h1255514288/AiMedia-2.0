@@ -9,10 +9,11 @@ import type { TemplateDesign } from "@/data/articleTemplates";
 import {
 TPL_SAMPLE,
 templateClasses,
-templatePaperBg,
 } from "@/data/articleTemplates";
 import { effectiveTemplate } from "@/data/themeOverrides";
+import { templateVariables } from "@/utils/templatePresentation";
 import { useArticleWorkspace } from "../workspace-context";
+import { TEMPLATE_LAYOUT_LABELS } from "./template-query";
 export function ArticleTemplateOption({
   template: t,
 }: {
@@ -32,39 +33,15 @@ export function ArticleTemplateOption({
   const tAccent = tplCustom[t.id] || t.accent;
   const tCustom = tAccent !== t.accent;
   const tEff = effectiveTemplate(t, themeOverrides[t.id]);
+  const selected = t.id === templateId;
   const s = TPL_SAMPLE[t.id] || TPL_SAMPLE.t1;
-  const tStyle = {
-    "--tpl-accent": tAccent,
-    "--tpl-custom-bg": templatePaperBg(tEff),
-    "--tpl-font-size": `${themeOverrides[t.id]?.fontSize ?? 15}px`,
-    "--tpl-line-height": `${themeOverrides[t.id]?.lineHeight ?? (tEff.layout === "journal" ? 2.05 : 1.9)}`,
-    "--tpl-letter-spacing": `${themeOverrides[t.id]?.letterSpacing ?? 0}em`,
-    "--tpl-indent": themeOverrides[t.id]?.indent ? "2em" : "0em",
-    "--tpl-body-color":
-      themeOverrides[t.id]?.bodyColor ||
-      (tEff.paper === "dark" ? "#c9d2df" : "#333a48"),
-    "--tpl-title-color":
-      themeOverrides[t.id]?.titleColor ||
-      (tEff.paper === "dark" ? "#ffffff" : "#1f2430"),
-  } as React.CSSProperties;
+  const tStyle = templateVariables(tEff, tAccent, themeOverrides[t.id]);
   return (
-    <div key={t.id}>
+    <div className={`template-library-card ${selected ? "is-selected" : ""}`}>
+      <div className="template-preview-shell">
       <div
-        className={`tpl-preview-frame ${t.id === templateId ? "selected" : ""}`}
-        role="button"
-        tabIndex={0}
-        aria-label={`选择模板 ${t.name}`}
-        aria-pressed={t.id === templateId}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setTemplateId(t.id);
-          }
-        }}
-        onClick={() => {
-          setTemplateId(t.id);
-        }}
+        className={`tpl-preview-frame ${selected ? "selected" : ""}`}
+        aria-hidden="true"
       >
         <TplThumb className={templateClasses(tEff, tCustom)} style={tStyle}>
           {tEff.layout === "banner" ? (
@@ -128,12 +105,21 @@ export function ArticleTemplateOption({
           <div className="ae-divider" />
           <div className="ae-cta">点赞 · 在看 · 关注不迷路</div>
         </TplThumb>
+      </div>
+        <button
+          type="button"
+          className="template-select-control"
+          aria-label={`选择模板 ${t.name}`}
+          aria-pressed={selected}
+          onClick={() => setTemplateId(t.id)}
+        />
         <button
           type="button"
           className="tpl-fav"
           aria-label={
             favorites.includes(t.id) ? `取消收藏 ${t.name}` : `收藏 ${t.name}`
           }
+          aria-pressed={favorites.includes(t.id)}
           onClick={(e) => {
             e.stopPropagation();
             toggleFav(t.id);
@@ -157,6 +143,7 @@ export function ArticleTemplateOption({
             <button
               type="button"
               className="tpl-del"
+              aria-label={`删除模板 ${t.name}`}
               onClick={(e) => e.stopPropagation()}
             >
               <DeleteOutlined />
@@ -165,11 +152,24 @@ export function ArticleTemplateOption({
         )}
       </div>
       <div className="tpl-meta">
-        {t.name}
-        <Button type="text" size="small" onClick={() => setTplPreview(t)}>
-          预览
-        </Button>
-        <span className="muted"> · {t.category}</span>
+        <div className="template-card-heading">
+          <strong title={t.name}>{t.name}</strong>
+          <Button
+            type="text"
+            size="small"
+            aria-label={`预览模板 ${t.name}`}
+            onClick={() => setTplPreview(t)}
+          >
+            预览
+          </Button>
+        </div>
+        <p className="template-card-description" title={t.desc}>{t.desc}</p>
+        <div className="template-card-details">
+          <span>{TEMPLATE_LAYOUT_LABELS[tEff.layout]}</span>
+          <span className={selected ? "template-selected-label" : "muted"}>
+            {selected ? "已选用" : t.category}
+          </span>
+        </div>
       </div>
     </div>
   );

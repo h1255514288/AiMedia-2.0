@@ -10,9 +10,9 @@
 - **自动配图与封面**：可从系统图片素材或「我的图库」配图，没有正文图片时也能自动选择封面。
 - **多平台发布**：统一管理微信公众号、百家号、头条号和小红书账号，支持发布、草稿、作品记录与失败反馈。
 - **自动托管**：设置素材来源、写作 Skill、是否去 AI、排版方式、目标账号和运行时间，按计划完成创作与发布。
-- **Skill 扩展**：内置写作与公众号排版 Skill，也支持导入自定义 Skill ZIP，并自动检查官方 Skill 更新。
+- **Skill 扩展**：内置本地写作、排版与辅助规则，支持导入自定义 Skill ZIP、查看来源、保存定制副本和恢复内置版本。
 
-[代码仓库](https://github.com/ToolSouls/AiMedia-2.0) · [下载软件](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest) · [问题反馈](https://github.com/ToolSouls/AiMedia-2.0/issues) · [器灵官网](https://toolsoul.daniu7.cn/) · [ToolSouls 开源组织](https://github.com/ToolSouls)
+[二开代码仓库](https://github.com/h1255514288/AiMedia-2.0) · [上游发行版](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest) · [问题反馈](https://github.com/h1255514288/AiMedia-2.0/issues) · [器灵官网](https://toolsoul.daniu7.cn/) · [原项目与开源组织](https://github.com/ToolSouls)
 
 ## 支持平台：微信公众号、百家号、头条号、小红书
 
@@ -28,6 +28,24 @@
 平台登录、发布接口和页面规则可能调整。遇到异常时，请先更新到最新版，再到「账号中心」重新登录对应账号。
 
 ## 下载
+
+当前二开版本可在 Windows x64 本机运行 `npm run dist:win:test` 生成独立测试安装包，详见[编译与验收说明](docs/windows-test-build.md)。测试版使用独立数据目录并关闭上游自动更新；仓库不包含本机生成的安装包。
+
+运行 `npm run check:packaged-all` 可对实际测试版 EXE 执行完整本机功能验收；覆盖范围和仍需真实账号/服务的项目见[完整功能测试](docs/full-function-testing.md)。
+
+### 二次开发：内容与模板增强
+
+本仓库开发分支提供新的本地内容工作台：8 种写作场景、8 套离线 Skill、36 套公众号/头条排版模板、独立的图片生成/编辑/分析接口、免费本地裁剪压缩、六阶段工作流及发布前本地检查。支持关键词检索、当前作品试排、自动保存和图文结果回填。
+
+新增「选题与对标」和「图库中心」：6类文章内容计划、参考正文/结构笔记与自己的事实分开、任务带入工坊；本地分类图库、在线服务器连接、受鉴权图片预览与导入、按分类采集、来源标签与规则标注、内容去重及图文处理回填。附可独立运行的Node图库服务，支持显式启用周期采集，不预置图片来源。[本轮使用说明](docs/creation-research-gallery-upgrade.md) · [图库服务部署](docs/gallery-server.md) · [七平台创作研究](docs/cross-platform-creation-research.md)。
+
+继续增加[可填写章节计划与图文编排](docs/chapter-composition-upgrade.md)：六类文章分别保存逐节资料和配图任务；正文图片按章节或段落插入、移动、编辑图注、指定封面，自动与固定排版共用，并修复旧稿内容块标识冲突及异步选图跨作品问题。
+
+使用与设计见 [本地内容工作台](docs/editorial-studio-workflow.md)、[开源排版研究](docs/layout-research.md)、[本地 Skill 来源](docs/local-skills-sources.md) 和 [图文 API 配置](docs/media-api.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
+
+如何按模板补足内容、拆解高表现文章、获取处理配图及实现全自动化，见[内容蓝图与自动化实施方案](docs/template-content-automation.md)。该文明确区分现有功能与待实现模块，也列出网页编辑和官方 API 的不同限制。
+
+深入工作流设计见[工作流 V2 主规格](docs/workflow-design-v2.md)，并分别细化[内容与章节补写](docs/workflow-content-design.md)、[配图与图文装配](docs/workflow-media-design.md)、[持久执行与平台核验](docs/workflow-execution-design.md)。这些协议仍属于待实现设计。
 
 前往 **[Gitee Releases 下载页面](https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases#release-latest)**，打开对应版本的附件列表，下载 Windows 安装包：
 
@@ -58,7 +76,7 @@
 
 1. 在 **「素材与生成」** 中设置字数、配图，按需启用写作 Skill、热点信息扩充和自动排版，点击「生成内容」。
 2. 生成完成后进入 **「样式与编辑」**，修改正文，选择自动排版或固定排版并预览。
-3. 想减少 AI 味，在编辑器点击 **「去 AI / 降低 AI 痕迹」**，确认费用后处理，预览满意再采用。此功能需授权器灵；文案超过 2000 字时会分段处理。
+3. 想改善表达，在编辑器点击 **「去 AI / 降低 AI 痕迹」**，默认使用已配置的文字模型，选择自然表达、精简冗余或理清表达，比较候选后采用并自动备份原稿。无需器灵授权；原器灵专用改写仍可单独选择。详见[修订说明](docs/editorial-rewrite.md)。
 
 历史作品可搜索、翻页，随时载入继续编辑。
 

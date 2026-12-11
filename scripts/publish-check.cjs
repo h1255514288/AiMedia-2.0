@@ -4,6 +4,7 @@ const path = require("path");
 const assert = require("assert/strict");
 const seed = `store.clearArticleHistory();for(let i=0;i<21;i++)store.saveArticleHistoryItem({id:'pending-'+i,title:'待发布作品 '+String(i).padStart(2,'0'),time:new Date(Date.UTC(2026,9,13,9,i)).toISOString(),tag:'测试',kind:i%2?'sticker':'article',templateId:'t1',blocks:[{id:'b-'+i,type:'p',text:i%3===0?'正文检索词':'常规内容'}],status:'待发布'});
 store.saveArticleHistoryItem({id:'action',title:'待发布操作测试',time:'2026-10-13T12:00:00Z',tag:'测试',blocks:[{id:'a',type:'p',text:'发布测试正文'}],status:'待发布'});
+store.saveDraft({id:'old-action-cache',platform:'公众号',title:'待发布操作测试',content:'不能再发布的旧正文',html:'<p>不能再发布的旧正文</p>',status:'待发布',createdAt:'2026-10-13T10:00:00Z'});
 store.saveArticleHistoryItem({id:'failed-retry',title:'失败重试内容',time:'2026-10-13T10:00:00Z',tag:'测试',blocks:[{id:'r',type:'p',text:'重试正文'}],status:'发布失败'});
 store.saveDraft({id:'retry-draft',platform:'公众号',title:'失败重试内容',content:'重试正文',html:'<p>重试正文</p>',status:'待发布',createdAt:'2026-10-13T10:00:00Z'});
 for(let i=0;i<17;i++)store.saveQueueItem({id:'queue-'+i,title:'已处理作品 '+String(i).padStart(2,'0'),platform:['公众号','头条号','百家号','小红书'][i%4],account:'账号'+i%4,status:['已发布','已存草稿','失败'][i%3],error:i%3===2?'需要重试的登录错误':undefined,createdAt:new Date(Date.UTC(2026,9,13,8,i)).toISOString()});
@@ -92,10 +93,12 @@ app.whenReady().then(async () => {
     await win.loadURL(
       "http://127.0.0.1:5173/scripts/ui-test/.tmp-publish.html",
     );
-    await pause(1600);
+    for (let attempt = 0; attempt < 100 && !(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`)); attempt++) await pause(100);
+    assert(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`), "publish fixture initialized");
     await click("内容发布");
     assert.equal(await count(), 10);
-    assert((await footer()).includes("共 22 条"));
+    // 21 seeded drafts, the action draft and the failed article awaiting retry.
+    assert((await footer()).includes("共 23 条"));
     await click("下一页");
     assert((await footer()).includes("2 / 3"));
     await input("正文检索词");
@@ -148,7 +151,7 @@ app.whenReady().then(async () => {
     await pause(200);
     assert.equal(await count(), 0);
     await click("清除筛选");
-    assert((await footer()).includes("共 21 条"));
+    assert((await footer()).includes("共 22 条"));
     await tab("history");
     assert((await footer()).includes("共 18 条"));
     await input("登录错误");
@@ -229,12 +232,20 @@ app.whenReady().then(async () => {
     }
     await tab("pending");
     await input("待发布操作测试");
-    await click("平台发布");
+    await click("发布 / 存草稿");
+    // Revise after opening the dialog: confirmation must resolve the latest ID,
+    // rather than using either a title-matched cache or the opening snapshot.
+    await js(`(async()=>{const store=await import('/src/data/localStore.ts');const current=store.loadArticleHistory().find(h=>h.id==='action');store.saveArticleHistoryItem({...current,blocks:[{id:'a',type:'p',text:'修订之后用于平台发布的最新正文。'}],html:'<p>修订之后用于平台发布的最新正文。</p>'});store.saveArticleHistoryItem({...current,id:'same-title-sibling',status:'已发布'});store.saveDraft({id:'wrong-sibling-cache',historyId:'same-title-sibling',platform:'公众号',title:current.title,content:'同标题其他作品的正文',html:'<p>同标题其他作品的正文</p>',status:'待发布',createdAt:current.time});})()`);
     await select("请选择", "头条号", true);
     await select("选择账号", "头条号 · 验收账号", true);
     await click("仅保存到草稿箱");
     await click("保存草稿");
     await pause(300);
+    const published = await js(`window.__calls.filter(call=>call.name==='platformPublish').at(-1).args[0]`);
+    assert(published.content.includes('修订之后用于平台发布的最新正文。'));
+    assert(!published.content.includes('不能再发布的旧正文'));
+    assert(!published.content.includes('同标题其他作品的正文'));
+    assert.equal(await js(`(async()=>(await import('/src/data/localStore.ts')).loadArticleHistory().find(h=>h.id==='same-title-sibling').status)()`),'已发布');
     assert(
       (await js("document.body.innerText")).includes("未找到匹配"),
       "success removes pending",

@@ -8,23 +8,9 @@ const os = require("os");
 const path = require("path");
 const extractZip = require("extract-zip");
 
-const OFFICIAL_SKILLS = [
-  {
-    id: "wechat-article-workflow",
-    name: "公众号深度写作",
-    type: "writing",
-    file: "wechat-article-workflow.zip",
-  },
-  {
-    id: "gzh-paiban-skill",
-    name: "公众号自动排版",
-    type: "layout",
-    file: "gzh-paiban-skill.zip",
-  },
-];
-const RELEASE_BASE =
-  "https://gitee.com/gongdnq/ten-thousand-manuscripts-hub/releases/download/latest";
-const CHECK_INTERVAL = 12 * 60 * 60 * 1000;
+const BUNDLE_DIR = path.join(__dirname, "..", "skills");
+const OFFICIAL_SKILLS = JSON.parse(fs.readFileSync(path.join(BUNDLE_DIR, "manifest.json"), "utf8"));
+const THEME_IDS = ["auto", "moyu-green", "red-white", "graphite-minimal", "zen-whitespace", "moyu-ticket", "olive-journal"];
 const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024;
 const MAX_INSTALL_BYTES = 60 * 1024 * 1024;
 
@@ -47,7 +33,7 @@ function readRegistry() {
     return {
       version: 1,
       lastCheckedAt: value.lastCheckedAt || 0,
-      skills: value.skills && typeof value.skills === "object" ? value.skills : {},
+      skills: value.skills && typeof value.skills === "object" && !Array.isArray(value.skills) ? value.skills : {},
     };
   } catch {
     return { version: 1, lastCheckedAt: 0, skills: {} };
@@ -72,11 +58,11 @@ function parseSkillInfo(dir, fallback = {}) {
   const field = (key) => {
     const lines = frontmatter.split(/\r?\n/);
     const index = lines.findIndex((line) =>
-      new RegExp(`^${key}\\s*:`, "i").test(line),
+      new RegExp(`^(?:  )?${key}\\s*:`, "i").test(line),
     );
     if (index < 0) return "";
     const inline = lines[index]
-      .replace(new RegExp(`^${key}\\s*:\\s*`, "i"), "")
+      .replace(new RegExp(`^(?:  )?${key}\\s*:\\s*`, "i"), "")
       .trim();
     if (!["|", "|-", ">", ">-"].includes(inline)) {
       return inline.replace(/^["']|["']$/g, "").trim();
@@ -100,13 +86,17 @@ function parseSkillInfo(dir, fallback = {}) {
   const hint = `${fallback.name || field("display_name_zh") || field("name")} ${description}`;
   const type =
     fallback.type ||
+    (["writing", "layout"].includes(field("type")) ? field("type") : "") ||
     (/排版|主题|组件库|微信 html/i.test(hint) ? "layout" : "writing");
   return {
+    ...fallback,
     id: safeId(fallback.id || meta.id || field("slug") || field("name")),
     name: fallback.name || field("display_name_zh") || field("display_name") || field("name") || "未命名 Skill",
     type,
     version: field("version") || "1.0.0",
     description,
+    stage: field("stage") || fallback.stage || (type === "layout" ? "layout" : "writing"),
+    themeId: field("theme_id") || fallback.themeId || "auto",
     path: dir,
     skillPath,
   };
@@ -153,18 +143,24 @@ async function copySkill(source, scope, fallback = {}) {
   const temp = `${destination}.${process.pid}.new`;
   await fsp.rm(temp, { recursive: true, force: true });
   await fsp.mkdir(path.dirname(destination), { recursive: true });
-  await fsp.cp(source, temp, {
-    recursive: true,
-    filter: (src) => {
-      const rel = path.relative(source, src);
-      if (!rel) return true;
-      const first = rel.split(path.sep)[0];
-      if (["\.git", "node_modules", "scripts", "__pycache__"].includes(first)) {
-        return false;
-      }
-      return !/\.(?:exe|dll|bat|cmd|ps1|py|pyc|sh)$/i.test(rel);
-    },
-  });
+  // fs.cp uses Node's internal opendir, which cannot traverse app.asar.
+  // These public fs operations are patched by Electron for both ASAR and disk.
+  const copyDirectory = async (directory, target) => {
+    await fsp.mkdir(target, { recursive: true });
+    for (const name of await fsp.readdir(directory)) {
+      const file = path.join(directory, name);
+      const relative = path.relative(source, file);
+      const first = relative.split(path.sep)[0];
+      if ([".git", "node_modules", "scripts", "__pycache__"].includes(first) ||
+        /\.(?:exe|dll|bat|cmd|ps1|py|pyc|sh)$/i.test(relative)) continue;
+      const stat = await fsp.lstat(file);
+      if (stat.isSymbolicLink()) throw Error("Skill 不允许包含符号链接");
+      const output = path.join(target, name);
+      if (stat.isDirectory()) await copyDirectory(file, output);
+      else if (stat.isFile()) await fsp.writeFile(output, await fsp.readFile(file));
+    }
+  };
+  await copyDirectory(source, temp);
   await fsp.rm(destination, { recursive: true, force: true });
   await fsp.rename(temp, destination);
   const installed = parseSkillInfo(destination, { ...fallback, id: info.id });
@@ -195,104 +191,124 @@ async function installZip(zipPath, scope, fallback = {}) {
     await fsp.rm(extracted.temp, { recursive: true, force: true });
   }
 }
-async function downloadOfficial(skill, registry) {
-  const url = `${RELEASE_BASE}/${skill.file}`;
-  const response = await fetch(url, {
-    headers: { "User-Agent": "WanGaoHui Skill Manager" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!response.ok) throw Error(`HTTP ${response.status}`);
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (!buffer.length || buffer.length > MAX_ARCHIVE_BYTES) {
-    throw Error("官方 Skill 文件为空或过大");
-  }
-  const hash = crypto.createHash("sha256").update(buffer).digest("hex");
-  const key = `official:${skill.id}`;
-  if (registry.skills[key]?.sha256 === hash) {
-    return { ...registry.skills[key], changed: false };
-  }
-  const temp = path.join(os.tmpdir(), `wangaohui-${skill.id}-${Date.now()}.zip`);
-  await fsp.writeFile(temp, buffer);
-  try {
-    const installed = await installZip(temp, "official", skill);
-    const latest = readRegistry();
-    latest.skills[key] = {
-      ...latest.skills[key],
-      ...installed,
-      path: undefined,
-      scope: "official",
-      sourceUrl: url,
-      sha256: hash,
-      installedAt: new Date().toISOString(),
-    };
-    await writeRegistry(latest);
-    return { ...latest.skills[key], changed: true };
-  } finally {
-    await fsp.rm(temp, { force: true });
-  }
+function builtinInfo(skill) {
+  const info = parseSkillInfo(path.join(BUNDLE_DIR, skill.id), skill);
+  return { ...info, key: `official:${skill.id}`, scope: "official", bundled: true, path: undefined };
 }
-async function checkOfficialSkills(force = false) {
-  const registry = readRegistry();
-  if (!force && Date.now() - registry.lastCheckedAt < CHECK_INTERVAL) {
-    return { ok: true, skipped: true, skills: listSkills().skills };
-  }
-  const results = [];
+let syncing;
+function checkOfficialSkills() {
+  if (syncing) return syncing;
+  syncing = syncBundledSkills().finally(() => { syncing = undefined; });
+  return syncing;
+}
+async function syncBundledSkills() {
+  // Preserve old downloaded rules before moving saved official keys to the bundle.
   for (const skill of OFFICIAL_SKILLS) {
-    try {
-      results.push({ ok: true, ...(await downloadOfficial(skill, registry)) });
-    } catch (error) {
-      results.push({ ok: false, id: skill.id, error: error.message || String(error) });
+    const key = `official:${skill.id}`;
+    const previous = readRegistry().skills[key];
+    if (previous && !previous.bundled) {
+      const legacyPath = previous.skillPath || path.join(rootDir(), "official", skill.id, "SKILL.md");
+      const legacyDir = path.dirname(legacyPath);
+      if (isWithin(rootDir(), legacyDir) && fs.existsSync(legacyPath)) {
+        const preservedId = `legacy-${skill.id}`;
+        if (!readRegistry().skills[`custom:${preservedId}`]) {
+          await copySkill(legacyDir, "custom", { ...previous, id: preservedId,
+            name: `${previous.name || skill.name}（旧版保留）`, bundled: false });
+        }
+      }
     }
+    const registry = readRegistry();
+    registry.skills[key] = { ...builtinInfo(skill), installedAt: previous?.installedAt || new Date().toISOString() };
+    await writeRegistry(registry);
   }
-  const next = readRegistry();
-  next.lastCheckedAt = Date.now();
-  await writeRegistry(next);
-  return { ok: results.some((row) => row.ok), results, skills: listSkills().skills };
+  const registry = readRegistry();
+  registry.lastCheckedAt = Date.now();
+  await writeRegistry(registry);
+  return { ...listSkills(), results: OFFICIAL_SKILLS.map((skill) => ({ ok: true, id: skill.id })) };
 }
 function listSkills() {
   const registry = readRegistry();
+  const custom = Object.entries(registry.skills).filter(([key]) => key.startsWith("custom:"));
   return {
     ok: true,
-    skills: Object.entries(registry.skills)
-      .map(([key, value]) => {
-        const directory = value.skillPath
-          ? path.dirname(value.skillPath)
-          : path.join(rootDir(), value.scope || "custom", safeId(value.id));
-        let parsed = {};
-        try {
-          parsed = parseSkillInfo(directory, value);
-        } catch {
-          /* keep registry data */
-        }
-        return { key, ...value, ...parsed, path: undefined, skillPath: value.skillPath };
-      })
-      .sort((a, b) => `${a.type}-${a.name}`.localeCompare(`${b.type}-${b.name}`)),
+    skills: [...OFFICIAL_SKILLS.map(builtinInfo), ...custom.map(([key, value]) => {
+      const directory = path.join(rootDir(), "custom", safeId(value.id));
+      const parsed = parseSkillInfo(directory, value);
+      return { ...value, ...parsed, key, scope: "custom", bundled: false, path: undefined };
+    })].sort((a, b) => `${a.type}-${a.name}`.localeCompare(`${b.type}-${b.name}`)),
     lastCheckedAt: registry.lastCheckedAt,
   };
 }
+function isWithin(root, target) {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
+}
+function readSkill(key) {
+  const skill = listSkills().skills.find((item) => item.key === key);
+  if (!skill) throw Error("Skill 不存在，请重新选择");
+  const directory = skill.scope === "official"
+    ? path.join(BUNDLE_DIR, skill.id) : path.join(rootDir(), "custom", safeId(skill.id));
+  const content = fs.readFileSync(path.join(directory, "SKILL.md"), "utf8");
+  if (Buffer.byteLength(content) > 65536) throw Error("SKILL.md 超过 64KB");
+  const references = [];
+  const seen = new Set();
+  for (const match of content.matchAll(/\]\((references\/[^)\r\n]+\.md)\)/g)) {
+    const relative = match[1];
+    if (seen.has(relative) || references.length >= 8) continue;
+    seen.add(relative);
+    const file = path.resolve(directory, relative);
+    if (!isWithin(path.join(directory, "references"), file)) continue;
+    if (!fs.existsSync(file) || fs.lstatSync(file).isSymbolicLink()) continue;
+    if (fs.statSync(file).size > 32768) continue;
+    references.push({ path: relative, content: fs.readFileSync(file, "utf8") });
+  }
+  return { ok: true, skill, content, references };
+}
 function writingSkillRules(key = "") {
-  const candidates = [];
-  if (key) {
-    const entry = readRegistry().skills[String(key)];
-    if (entry?.skillPath) candidates.push(entry.skillPath);
+  try {
+    const result = readSkill(key || "official:wechat-article-workflow");
+    if (result.skill.type !== "writing") return "";
+    const body = result.content.replace(/^---\s*\r?\n[\s\S]*?\r?\n---\s*/, "");
+    return [body, ...result.references.map((item) => `\n【本地参考：${item.path}】\n${item.content}`)]
+      .join("\n").slice(0, 24000).trim();
+  } catch {
+    return "";
   }
-  candidates.push(
-    path.join(rootDir(), "official", "wechat-article-workflow", "SKILL.md"),
-    path.join(rootDir(), "custom", "wechat-article-workflow", "SKILL.md"),
-  );
-  for (const candidate of candidates) {
-    try {
-      const text = fs.readFileSync(candidate, "utf8");
-      const start = text.indexOf("### 第2步");
-      const end = text.indexOf("### 第5步");
-      const section = start >= 0 && end > start ? text.slice(start, end) : text.slice(0, 12000);
-      return section.slice(0, 16000).trim();
-    } catch {
-      /* continue */
-    }
+}
+async function saveSkillCopy(payload) {
+  const original = readSkill(String(payload.key || ""));
+  const content = typeof payload.content === "string" ? payload.content : "";
+  if (!content.trim() || Buffer.byteLength(content) > 65536) throw Error("Skill 内容不能为空或超过 64KB");
+  if (!/^---\s*\r?\n[\s\S]*?\bname\s*:[\s\S]*?\bdescription\s*:[\s\S]*?\r?\n---/.test(content)) {
+    throw Error("请保留含 name 和 description 的 YAML frontmatter");
   }
-  return "";
+  const custom = original.skill.scope === "custom";
+  const id = custom ? original.skill.id : safeId(`${original.skill.id}-${crypto.randomUUID().slice(0, 8)}`);
+  const source = path.dirname(original.skill.skillPath);
+  const name = String(payload.name || `${original.skill.name}${custom ? "" : "（定制）"}`).trim().slice(0, 100);
+  const themeId = payload.themeId || original.skill.themeId || "auto";
+  if (!THEME_IDS.includes(themeId)) throw Error("请选择受支持的本地排版主题");
+  if (!custom) await copySkill(source, "custom", { ...original.skill, id, name, bundled: false });
+  const destination = path.join(rootDir(), "custom", safeId(id));
+  const withTheme = content.replace(/^((?:  )?theme_id\s*:).*$/m, `$1 ${themeId}`);
+  const updated = /^(?:  )?theme_id\s*:/m.test(withTheme) ? withTheme
+    : /^metadata\s*:\s*$/m.test(withTheme)
+      ? withTheme.replace(/^metadata\s*:\s*$/m, `metadata:\n  theme_id: ${themeId}`)
+      : withTheme.replace(/^(---\s*\r?\n)/, `$1metadata:\n  theme_id: ${themeId}\n`);
+  await fsp.writeFile(path.join(destination, "SKILL.md"), updated, "utf8");
+  const registry = readRegistry();
+  registry.skills[`custom:${id}`] = { ...registry.skills[`custom:${id}`],
+    name, themeId, bundled: false, scope: "custom", sourceKey: original.skill.sourceKey || original.skill.key };
+  await writeRegistry(registry);
+  return { ok: true, skill: listSkills().skills.find((item) => item.key === `custom:${id}`) };
+}
+async function restoreSkill(key) {
+  const builtin = OFFICIAL_SKILLS.find((item) => key === `official:${item.id}`);
+  if (!builtin) throw Error("只能恢复本地内置 Skill，定制副本保持不变");
+  const registry = readRegistry();
+  registry.skills[key] = { ...builtinInfo(builtin), installedAt: new Date().toISOString() };
+  await writeRegistry(registry);
+  return { ok: true, skill: builtinInfo(builtin) };
 }
 async function chooseZip() {
   const result = await dialog.showOpenDialog({
@@ -315,6 +331,13 @@ function registerSkillIpc() {
     rules: writingSkillRules(String(payload.key || "")),
   }));
   ipcMain.handle("skills-check", async () => checkOfficialSkills(true));
+  const action = (callback) => async (_event, payload = {}) => {
+    try { return await callback(payload); }
+    catch (error) { return { ok: false, error: error.message || String(error) }; }
+  };
+  ipcMain.handle("skills-read", action((payload) => readSkill(String(payload.key || ""))));
+  ipcMain.handle("skills-save-copy", action(saveSkillCopy));
+  ipcMain.handle("skills-restore", action((payload) => restoreSkill(String(payload.key || ""))));
   ipcMain.handle("skills-import-zip", async () => {
     try {
       return await chooseZip();
@@ -341,15 +364,8 @@ function registerSkillIpc() {
   });
 }
 function startSkillUpdater() {
-  setTimeout(() => {
-    void checkOfficialSkills(false).catch((error) => {
-      console.warn(`[skills] official update failed: ${error.message || error}`);
-    });
-  }, 12 * 1000);
-  const timer = setInterval(() => {
-    void checkOfficialSkills(false).catch(() => {});
-  }, CHECK_INTERVAL);
-  timer.unref?.();
+  // One local migration on startup; no polling or network downloads.
+  void checkOfficialSkills().catch((error) => console.warn(`[skills] local sync failed: ${error.message || error}`));
 }
 
 module.exports = {
@@ -359,4 +375,7 @@ module.exports = {
   checkOfficialSkills,
   listSkills,
   writingSkillRules,
+  readSkill,
+  saveSkillCopy,
+  restoreSkill,
 };

@@ -75,6 +75,23 @@ interface QilingReply {
   job?: QilingRemoveJob | null;
 }
 
+interface EditorialRewriteBlock {
+  id: string;
+  type: string;
+  text?: string;
+  items?: string[];
+}
+interface EditorialRewriteResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  retryable?: boolean;
+  blocks?: EditorialRewriteBlock[];
+  unchanged?: boolean;
+  changes?: { totalBlocks: number; changedBlocks: number; changedItems: number; charactersBefore: number; charactersAfter: number };
+  warnings?: string[];
+}
+
 interface ImageHostConfig {
   provider?: string;
   endpoint?: string;
@@ -102,6 +119,68 @@ interface AiResult {
     items?: string[];
     src?: string;
   }>;
+}
+
+type MediaOperation = "generate" | "edit" | "analyze";
+type MediaApiProvider = "openai" | "custom";
+interface MediaServiceSettings {
+  provider: MediaApiProvider;
+  baseUrl: string;
+  model: string;
+  auth: "bearer" | "none";
+  timeout: number;
+}
+interface MediaServiceInfo extends MediaServiceSettings {
+  hasApiKey: boolean;
+  configured: boolean;
+}
+interface MediaConfigResult {
+  ok: boolean;
+  error?: string;
+  operations?: Record<MediaOperation, MediaServiceInfo>;
+}
+interface MediaConfigPayload extends MediaServiceSettings {
+  operation: MediaOperation;
+  apiKey?: string;
+  clearApiKey?: boolean;
+}
+interface MediaRunPayload {
+  requestId: string;
+  operation: MediaOperation;
+  prompt: string;
+  images?: string[];
+  size?: string;
+  confirmed: boolean;
+}
+interface MediaRunResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  retryable?: boolean;
+  provider?: MediaApiProvider;
+  model?: string;
+  operation?: MediaOperation;
+  images?: Array<{ url: string; caption: string }>;
+  text?: string;
+}
+
+interface ArticleGenerationPayload {
+  sourceText: string;
+  requestId?: string;
+  words?: string | number;
+  provider?: string;
+  audience?: string;
+  category?: string;
+  writingReference?: string;
+  writingBrief?: {
+    domain?: string;
+    audience?: string;
+    tone?: string;
+    purpose?: string;
+    requirements?: string;
+  };
+  useWritingSkill?: boolean;
+  writingSkillKey?: string;
 }
 
 interface UpdateStatusPayload {
@@ -139,6 +218,12 @@ interface InstalledSkill {
   sourceUrl?: string;
   sha256?: string;
   installedAt?: string;
+  stage?: "writing" | "layout" | "media" | "review";
+  themeId?: string;
+  sourceName?: string;
+  sourceCommit?: string;
+  license?: string;
+  bundled?: boolean;
 }
 
 interface SkillListResult {
@@ -202,6 +287,13 @@ interface QilingHotNewsHighlight {
 
 interface Window {
   wangaohui?: {
+    editorialRewrite: (payload: {
+      requestId: string;
+      blocks: EditorialRewriteBlock[];
+      goal: 'natural' | 'concise' | 'clarify';
+      strength: 'light' | 'standard';
+      confirmed: true;
+    }) => Promise<EditorialRewriteResult>;
     qilingConnect: (payload: { apiKey: string }) => Promise<QilingReply>;
     qilingModels: () => Promise<QilingReply>;
     qilingSelectModel: (payload: {
@@ -252,13 +344,27 @@ interface Window {
         message: string;
       }) => void,
     ) => () => void;
-    generateArticle: (payload: Record<string, unknown>) => Promise<AiResult>;
+    generateArticle: (payload: ArticleGenerationPayload) => Promise<AiResult>;
+    mediaConfigRead: () => Promise<MediaConfigResult>;
+    mediaConfigSave: (payload: MediaConfigPayload) => Promise<MediaConfigResult>;
+    galleryConfigRead: import('./features/gallery/api').GalleryBridge['galleryConfigRead'];
+    galleryConfigSave: import('./features/gallery/api').GalleryBridge['galleryConfigSave'];
+    galleryCategories: import('./features/gallery/api').GalleryBridge['galleryCategories'];
+    gallerySearch: import('./features/gallery/api').GalleryBridge['gallerySearch'];
+    galleryCollect: import('./features/gallery/api').GalleryBridge['galleryCollect'];
+    galleryJob: import('./features/gallery/api').GalleryBridge['galleryJob'];
+    galleryReadImage: import('./features/gallery/api').GalleryBridge['galleryReadImage'];
+    mediaRun: (payload: MediaRunPayload) => Promise<MediaRunResult>;
+    mediaCancel: (payload: { requestId: string }) => Promise<{ ok: boolean; error?: string }>;
     winMinimize: () => Promise<void>;
     winMaximize: () => Promise<void>;
     winClose: () => Promise<void>;
     appVersion: () => Promise<string>;
     skillsList: () => Promise<SkillListResult>;
     skillsReadRules: (payload: { key?: string }) => Promise<{ ok: boolean; rules: string }>;
+    skillsRead: (payload: { key: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; content?: string; references?: { path: string; content: string }[]; error?: string }>;
+    skillsSaveCopy: (payload: { key: string; content: string; name?: string; themeId?: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; error?: string }>;
+    skillsRestore: (payload: { key: string }) => Promise<{ ok: boolean; skill?: InstalledSkill; error?: string }>;
     skillsCheck: () => Promise<SkillListResult & { results?: unknown[]; skipped?: boolean }>;
     skillsImportZip: () => Promise<{ ok: boolean; canceled?: boolean; skill?: InstalledSkill; error?: string }>;
     skillsOpenDir: () => Promise<{ ok: boolean; error?: string }>;

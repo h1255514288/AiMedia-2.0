@@ -13,7 +13,7 @@ export const HELP_QUESTIONS: HelpQuestion[] = [
     id: "start",
     question: "第一次使用，从哪里开始？",
     answer:
-      "先配置 AI，再到创作工坊输入主题生成内容。需要发布时，在账号中心添加平台账号。",
+      "在工作台按素材、写作、配图、排版、审稿、分发六步开始。先配置 AI，再到创作工坊输入主题生成内容。需要发布时，在账号中心添加平台账号。本地 Skill、模板、审稿检查与裁剪压缩不需要付费模型。",
     target: "ai",
     action: "去配置 AI",
   },
@@ -21,7 +21,7 @@ export const HELP_QUESTIONS: HelpQuestion[] = [
     id: "ai",
     question: "AI 怎么配置？",
     answer:
-      "自定义接口填写 Base URL 或完整接口地址、模型名称和 API Key。使用器灵时，可一键授权或粘贴器灵 Key，验证后选择文本模型。",
+      "文字接口填写 Base URL、模型和 API Key，或授权器灵。图片生成、改图、图文理解在「图片与图文处理接口」分别配置，密钥独立加密保存；执行云端处理前需确认服务商费用。",
   },
   {
     id: "create",
@@ -49,7 +49,7 @@ export const HELP_QUESTIONS: HelpQuestion[] = [
     id: "remove-ai",
     question: "「去 AI」怎么用，会收费吗？",
     answer:
-      "在编辑器点击「去 AI / 降低 AI 痕迹」，确认当前费用后处理，预览满意再采用。费用按器灵当前规则结算，长文会先提示分段次数。",
+      "在编辑器点击「去 AI / 降低 AI 痕迹」，默认用已配置的文字模型生成自然表达、精简冗余或理清表达候选；比较修改后点击采用，原稿会自动备份。模型原样返回会明确提示。也可选择器灵专用改写。接口按各自服务商规则计费，不保证检测分数。",
   },
   {
     id: "hosting",

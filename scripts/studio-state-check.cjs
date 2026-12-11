@@ -1,0 +1,57 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const values = new Map();
+let failWrites = false;
+const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => { if (failWrites) throw Error('disk quota'); values.set(key, value); } };
+const cache = new Map();
+function load(file) {
+  const absolute = path.resolve(file);
+  if (cache.has(absolute)) return cache.get(absolute).exports;
+  const module = { exports: {} }; cache.set(absolute, module);
+  const code = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), { fileName: absolute,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const localRequire = name => {
+    if (name === 'react/jsx-runtime') return require(name);
+    if (name.endsWith('/icons')) return new Proxy({}, { get: () => () => null });
+    if (name.startsWith('.')) return load(path.resolve(path.dirname(absolute), name + '.ts'));
+    throw Error('Unexpected module: ' + name);
+  };
+  new Function('require', 'module', 'exports', 'localStorage', code)(localRequire, module, module.exports, storage);
+  return module.exports;
+}
+const draft = load('src/data/studioDraft.ts');
+const { promoteFirstTitle } = load('src/features/article-studio/model.tsx');
+const { buildSkillInlineHtml } = load('src/utils/skillArticleHtml.ts');
+assert.equal(draft.loadStudioDraft(), null);
+const article = [ { id: 't', type: 'title', text: '已有标题' }, { id: 'p', type: 'p', text: '短首段' }, { id: 'p2', type: 'p', text: '**格式与内容**都应保留。' } ];
+assert.deepEqual(promoteFirstTitle(article), article, 'A short paragraph must not replace an authoritative title');
+const missingTitle = [ { id: 'p', type: 'p', text: '候选标题' }, { id: 'p2', type: 'p', text: '候选标题后的独立正文' } ];
+const promoted = promoteFirstTitle(missingTitle);
+assert.equal(promoted[0].type, 'title'); assert.equal(promoted.length, 2); assert.equal(promoted[1].text, missingTitle[1].text);
+const png = 'data:image/png;base64,ZmFrZQ==';
+const snapshot = { source: '原始素材', blocks: article, coverImageUrl: png, pendingImages: [{ name: '待用正文图', dataUrl: png }], contentType: 'article', historyId: 'history-1' };
+draft.saveStudioDraft(snapshot);
+const restored = draft.loadStudioDraft();
+assert.deepEqual(restored.blocks, article); assert.deepEqual(restored.pendingImages, snapshot.pendingImages); assert.equal(restored.coverImageUrl, png); assert.equal(restored.historyId, 'history-1');
+const old = storage.getItem(draft.STUDIO_DRAFT_KEY); failWrites = true;
+assert.throws(() => draft.saveStudioDraft({ ...snapshot, source: '未保存' }));
+assert.equal(storage.getItem(draft.STUDIO_DRAFT_KEY), old, 'A failed save must not replace the last working draft');
+failWrites = false; draft.saveStudioDraft({ ...snapshot, coverImageUrl: '' });
+assert.equal(draft.loadStudioDraft().coverImageUrl, '', 'Removing a cover must survive reload');
+draft.saveStudioDraft({ ...snapshot, hasPendingSourceTask: true, pendingImages: [] });
+assert.equal(draft.loadStudioDraft().hasPendingSourceTask, true, 'A new task must stay separate from the old article cover after reload');
+assert.equal(draft.loadStudioDraft().coverImageUrl, png, 'The visible article cover is preserved until replacement');
+storage.setItem(draft.STUDIO_DRAFT_KEY, '{not json'); assert.equal(draft.loadStudioDraft(), null);
+storage.setItem(draft.STUDIO_DRAFT_KEY, JSON.stringify({ source: 'legacy', blocks: [], contentType: 'article' }));
+assert.deepEqual(draft.loadStudioDraft().pendingImages, []);
+assert.equal(draft.loadStudioDraft().hasPendingSourceTask, false);
+const pictureArticle = [...article, { id: 'im', type: 'image', text: '', src: png }];
+const html = buildSkillInlineHtml(pictureArticle).html;
+assert(html.includes(`<img src="${png}"`), 'An empty image caption must not be mistaken for an empty lead quote');
+assert(html.includes('<strong style="font-weight:700;">格式与内容</strong>'));
+const duplicateQuote = buildSkillInlineHtml([{ type: 'title', text: '标题' }, { type: 'quote', text: '相同引用' }, { type: 'h2', text: '章节' }, { type: 'quote', text: '相同引用' }]).html;
+assert.equal((duplicateQuote.match(/相同引用/g) || []).length, 2, 'Only the actual lead quote is moved to the cover');
+console.log('PASS: working draft restore/quota failure/cover removal, pending image retention, authoritative history titles, empty-caption images and repeated quotes. Offline only.');

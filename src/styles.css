@@ -865,7 +865,7 @@ body {
 }
 
 .tv-paper-dark .ae-title {
-  color: #fff;
+  color: var(--tpl-title-color, #fff);
 }
 
 .tv-paper-dark .ae-subtitle {
@@ -873,11 +873,11 @@ body {
 }
 
 .tv-paper-dark .ae-p {
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 .tv-paper-dark .ae-h2 {
-  color: #fff;
+  color: var(--tpl-title-color, #fff);
 }
 
 .tv-paper-dark.tv-h2-pill .ae-h2 {
@@ -889,7 +889,7 @@ body {
 }
 
 .tv-paper-dark .ae-quote {
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 .tv-paper-dark.tv-quote-bubble .ae-quote {
@@ -898,17 +898,17 @@ body {
 }
 
 .tv-paper-dark .ae-card {
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 .tv-paper-dark .ae-list li {
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 .tv-paper-dark .ae-tip {
   background: #1d2532;
   border-color: #3a4659;
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 .tv-paper-dark .ui-empty-description {
@@ -1037,7 +1037,7 @@ body {
 .tv-quote-left-bar .ae-quote {
   border-left: 3px solid var(--tpl-accent);
   background: color-mix(in srgb, var(--tpl-accent) 6%, var(--tpl-custom-bg));
-  color: color-mix(in srgb, var(--tpl-accent) 52%, #333);
+  color: var(--tpl-quote-color, color-mix(in srgb, var(--tpl-accent) 52%, #333));
 }
 
 .tv-quote-big-quote .ae-quote {
@@ -1101,7 +1101,7 @@ body {
 .tv-card-glass .ae-card {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #c9d2df;
+  color: var(--tpl-body-color, #c9d2df);
 }
 
 /* 分割线版式 */
@@ -1315,7 +1315,8 @@ body {
   margin-bottom: 18px;
 }
 
-.tv-layout-journal .ae-p:first-of-type::first-letter {
+.tv-layout-journal .ae-p.ae-drop-cap::first-letter,
+.tpl-preview.tv-layout-journal .ae-p:first-of-type::first-letter {
   font-size: 46px;
   float: left;
   line-height: 1;
@@ -1477,12 +1478,12 @@ body {
 
 /* ---------- 主题色自定义覆盖层（一键换色） ---------- */
 .paper-custom .ae-title {
-  color: var(--tpl-accent);
+  color: var(--tpl-title-color, var(--tpl-accent));
 }
 
 .paper-custom .ae-h2 {
   border-left-color: var(--tpl-accent);
-  color: var(--tpl-accent);
+  color: var(--tpl-title-color, var(--tpl-accent));
 }
 
 .paper-custom .ae-h2::before,
@@ -1493,7 +1494,7 @@ body {
 .paper-custom .ae-quote {
   border-left-color: var(--tpl-accent);
   background: color-mix(in srgb, var(--tpl-accent) 8%, var(--tpl-custom-bg, #fff));
-  color: color-mix(in srgb, var(--tpl-accent) 52%, #333);
+  color: var(--tpl-quote-color, color-mix(in srgb, var(--tpl-accent) 52%, #333));
 }
 
 .paper-custom .ae-card {
@@ -1534,7 +1535,7 @@ body {
 
 .paper-t8.paper-custom .ae-title,
 .paper-t8.paper-custom .ae-h2 {
-  color: #fff;
+  color: var(--tpl-title-color, #fff);
 }
 
 .paper-t8.paper-custom .ae-quote,

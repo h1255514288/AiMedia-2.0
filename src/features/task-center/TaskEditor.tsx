@@ -13,7 +13,7 @@ Switch,
 } from "@/components/shared/controls";
 import { EyeOutlined } from "@/components/shared/icons";
 import { Form } from "@/components/shared/task-form";
-import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
+import { allArticleTemplates, resolveArticleTemplate } from "@/data/templateCatalog";
 import { listMaterialGroups } from "@/data/localStore";
 import { loadPromptSets } from "@/data/promptSets";
 import { allCoverTemplates } from "@/data/stickerTemplates";
@@ -65,6 +65,7 @@ export function TaskEditor({
           useWritingSkill: true,
           writingSkillKey: "",
           layoutMode: "auto",
+          templateId: "t1",
           layoutSkillKey: "",
           removeAi: false,
           searchEnrich: false,
@@ -375,6 +376,11 @@ export function TaskEditor({
             if (ct === "article" && getFieldValue("layoutMode") === "auto") {
               return null;
             }
+            const articleTemplate = ct === "sticker" ? undefined
+              : allArticleTemplates().find((template) => template.id === getFieldValue("templateId"));
+            const accent = articleTemplate
+              ? resolveArticleTemplate(articleTemplate.id, getFieldValue("accent")).accent
+              : "#2F54EB";
             return (
               <Row gutter={12}>
                 <Col span={12}>
@@ -387,9 +393,9 @@ export function TaskEditor({
                         value: x.id,
                         label: x.name,
                       }))
-                    : ARTICLE_TEMPLATES.map((x) => ({
+                    : allArticleTemplates().map((x) => ({
                         value: x.id,
-                        label: x.name,
+                        label: x.category === "我的模板" ? `${x.name} · 我的模板` : x.name,
                       }));
                 return (
                   <Form.Item
@@ -417,9 +423,10 @@ export function TaskEditor({
                       预览模板
                     </Button>
                     {ct !== "sticker" && (
-                      <Form.Item name="accent" noStyle>
+                      <Form.Item noStyle>
                         <ColorPicker
                           size="small"
+                          value={accent}
                           onChange={(c) =>
                             form.setFieldsValue({ accent: c.toHexString() })
                           }

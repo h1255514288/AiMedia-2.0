@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "deliver",
+  "type": "workflow",
+  "input": "E:\\codex\\公众号\\AiMedia-2.0\\docs\\design\\editorial-workflow-v2.workflow.json",
+  "output": "E:\\codex\\公众号\\AiMedia-2.0\\docs\\design\\editorial-workflow-v2.html",
+  "specification": {
+    "sha256": "3ad7f2a8c01b174d462fad7652ba3380ad658c88d6c47be158c9dd24c259eca5",
+    "bytes": 4512
+  },
+  "artifact": {
+    "sha256": "83ad6c49ac220e3e6795e5c642295fc83057b8b5ffa732d6258ae2457232bced",
+    "bytes": 683493
+  },
+  "validation": {
+    "checksPassed": 9,
+    "checkCount": 9,
+    "compositionProfile": "showcase",
+    "compositionStatus": "pass",
+    "errors": 0,
+    "warnings": 0
+  }
+}

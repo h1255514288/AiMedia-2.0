@@ -1,5 +1,4 @@
 import { Modal, message } from "@/components/shared/controls";
-import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
 import type { ArticleHistoryItem, QueueItem } from "@/data/localStore";
 import {
   addUsage,
@@ -16,10 +15,12 @@ import {
   uid,
   updateArticleHistoryStatus,
 } from "@/data/localStore";
-import { buildInlineHtml } from "@/utils/articleHtml";
+import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
+import { loadCustomTemplates, loadThemeOverrides } from "@/data/themeOverrides";
 import { wechatClaimConfig } from "@/utils/wechatClaim";
 import { useEffect, useMemo, useState } from "react";
 import { stripTitleDup } from "./model";
+import { draftFromHistory, publicationHistoryVersion, resolvePublicationDraft } from "./history-draft";
 
 export function usePublishCenter({
   active = true,
@@ -30,6 +31,7 @@ export function usePublishCenter({
 }) {
   const [pubOpen, setPubOpen] = useState(false);
   const [pubItem, setPubItem] = useState<QueueItem | null>(null);
+  const [pubHistoryId, setPubHistoryId] = useState<string | null>(null);
   const [pubPlatform, setPubPlatform] = useState("公众号");
   const [pubAccountId, setPubAccountId] = useState("");
   const [pubMode, setPubMode] = useState<"publish" | "draft">("publish");
@@ -92,54 +94,43 @@ export function usePublishCenter({
       },
     });
 
-  // 从生成记录发布：确保本地草稿存在（含排版 HTML），否则按模板即时生成
+  const draftOptions = () => ({
+    newDraftId: uid("draft"),
+    templates: [...ARTICLE_TEMPLATES, ...loadCustomTemplates()],
+    overrides: loadThemeOverrides(),
+  });
+
+  // 正文以作品 ID 对应的最新生成记录为准，同标题旧草稿不能覆盖修订。
   const ensureDraftForHistory = (h: ArticleHistoryItem) => {
-    const exist = listDrafts().find(
-      (d) => d.title === h.title && d.platform === "公众号",
-    );
-    if (exist) return;
-    const tpl =
-      ARTICLE_TEMPLATES.find((t) => t.id === h.templateId) ||
-      ARTICLE_TEMPLATES[0];
-    const html =
-      h.html ||
-      buildInlineHtml(
-        (h.blocks || []) as unknown as Parameters<typeof buildInlineHtml>[0],
-        tpl,
-        tpl.accent,
-        {},
-      );
-    const text = (h.blocks || [])
-      .map((b) => (b.text ? b.text : b.items ? b.items.join("\n") : ""))
-      .filter(Boolean)
-      .join("\n\n");
-    saveDraft({
-      id: uid("draft"),
-      platform: "公众号",
-      title: h.title,
-      content: text,
-      html,
-      templateId: h.templateId,
-      status: "待发布",
-      createdAt: h.time,
-    });
+    const latest = loadArticleHistory().find(item => item.id === h.id);
+    if (!latest) throw Error("这篇作品已被删除，请刷新后重新选择。");
+    const draft = draftFromHistory(latest, listDrafts(), draftOptions());
+    saveDraft(draft);
+    return latest;
   };
 
   const publishFromHistory = (h: ArticleHistoryItem) => {
-    ensureDraftForHistory(h);
+    let latest: ArticleHistoryItem;
+    try {
+      latest = ensureDraftForHistory(h);
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "无法准备最新稿件，请检查本地存储。");
+      return;
+    }
     openPlatformPublish({
-      id: h.id,
+      id: latest.id,
       platform: "公众号",
       account: "",
-      title: h.title,
+      title: latest.title,
       status: "待发布",
-      coverImageUrl: h.coverImageUrl,
-      createdAt: h.time,
-    });
+      coverImageUrl: latest.coverImageUrl,
+      createdAt: latest.time,
+    }, latest.id);
   };
 
-  const openPlatformPublish = (item: QueueItem) => {
+  const openPlatformPublish = (item: QueueItem, historyId?: string) => {
     setPubItem(item);
+    setPubHistoryId(historyId || (loadArticleHistory().some(history => history.id === item.id) ? item.id : null));
     setPubPlatform("公众号");
     setPubAccountId("");
     setPubWechatUsername("");
@@ -147,19 +138,6 @@ export function usePublishCenter({
     setPubOpen(true);
   };
 
-  const updateResult = (
-    title: string,
-    status: NonNullable<ArticleHistoryItem["status"]>,
-    error?: string,
-  ) =>
-    updateArticleHistoryStatus(
-      title,
-      status,
-      error,
-      historyArticles.some((item) => item.id === pubItem?.id)
-        ? pubItem!.id
-        : undefined,
-    );
   const confirmPlatformPublish = async () => {
     if (!pubItem || pubLoading) return;
     const account = listAccounts().find((a) => a.id === pubAccountId);
@@ -181,16 +159,34 @@ export function usePublishCenter({
       messageApi.warning("该平台暂不支持直接发布");
       return;
     }
-    const draft =
-      listDrafts().find(
-        (d) => d.title === pubItem.title && d.platform === pubItem.platform,
-      ) || listDrafts().find((d) => d.title === pubItem.title);
-    const html = stripTitleDup(
-      draft?.html || draft?.content || pubItem.title,
-      pubItem.title,
-    );
+    let source: ReturnType<typeof resolvePublicationDraft>;
+    try {
+      source = resolvePublicationDraft(pubItem, loadArticleHistory(), listDrafts(), {
+        ...draftOptions(), requiredHistoryId: pubHistoryId,
+      });
+      if (source.historyId && source.draft) saveDraft(source.draft);
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "无法准备最新稿件，请检查本地存储。");
+      return;
+    }
+    const publishItem = { ...pubItem, title: source.title, coverImageUrl: source.coverImageUrl };
+    const updateResult = (
+      title: string,
+      status: NonNullable<ArticleHistoryItem["status"]>,
+      error?: string,
+    ) => {
+      if (!source.historyId) return;
+      const latest = loadArticleHistory().find(history => history.id === source.historyId);
+      if (!latest) return;
+      if (publicationHistoryVersion(latest) !== source.historyVersion) {
+        messageApi.warning("发布期间作品已修改，本次结果对应提交时的版本，最新修订仍保留原状态。");
+        return;
+      }
+      updateArticleHistoryStatus(title, status, error, source.historyId);
+    };
+    const html = stripTitleDup(source.html, source.title);
     const coverMatch = html.match(/<img[^>]+src="([^"]+)"/);
-    const coverImageUrl = pubItem.coverImageUrl || coverMatch?.[1];
+    const coverImageUrl = source.coverImageUrl || coverMatch?.[1];
     const plainLines = String(html)
       .replace(/<[^>]+>/g, "\n")
       .split("\n")
@@ -272,14 +268,14 @@ export function usePublishCenter({
           });
         } else {
           saveQueueItem({
-            ...pubItem,
+            ...publishItem,
             platform: account.platform,
             account: pubAccountName,
             status: "失败",
             error: rr?.error || "切换公众号登录态失败",
           });
           updateResult(
-            pubItem.title,
+            publishItem.title,
             "发布失败",
             rr?.error || "切换公众号登录态失败",
           );
@@ -294,7 +290,7 @@ export function usePublishCenter({
         cookie,
         token,
         fingerprint: account.fingerprint,
-        title: pubItem.title,
+        title: publishItem.title,
         content: html,
         sections0: "",
         composeInfo: "",
@@ -331,14 +327,14 @@ export function usePublishCenter({
       }
       if (r?.ok) {
         saveQueueItem({
-          ...pubItem,
+          ...publishItem,
           platform: account.platform,
           account: pubAccountName,
           status: pubMode === "draft" ? "已存草稿" : "已发布",
           error: undefined,
         });
         updateResult(
-          pubItem.title,
+          publishItem.title,
           pubMode === "draft" ? "已存草稿" : "已发布",
         );
         if (pubMode === "publish") {
@@ -355,13 +351,13 @@ export function usePublishCenter({
         );
       } else {
         saveQueueItem({
-          ...pubItem,
+          ...publishItem,
           platform: account.platform,
           account: pubAccountName,
           status: "失败",
           error: r?.error || "发布失败",
         });
-        updateResult(pubItem.title, "发布失败", r?.error || "发布失败");
+        updateResult(publishItem.title, "发布失败", r?.error || "发布失败");
         messageApi.error(r?.error || "发布失败");
       }
       setPubOpen(false);
@@ -369,13 +365,13 @@ export function usePublishCenter({
     } catch (error) {
       const reason = error instanceof Error ? error.message : "发布失败";
       saveQueueItem({
-        ...pubItem,
+        ...publishItem,
         platform: account.platform,
         account: pubAccountName,
         status: "失败",
         error: reason,
       });
-      updateResult(pubItem.title, "发布失败", reason);
+      updateResult(publishItem.title, "发布失败", reason);
       setPubOpen(false);
       refresh();
       messageApi.error(reason);

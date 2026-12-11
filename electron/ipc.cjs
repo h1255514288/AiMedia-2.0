@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { TextDecoder } = require('util');
@@ -47,11 +47,58 @@ function decodeTextFile(buffer) {
   }
 }
 
-const IMAGEHOST_CONFIG = path.join(__dirname, '..', 'config', 'imagehost.json');
+const LEGACY_IMAGEHOST_CONFIG = path.join(__dirname, '..', 'config', 'imagehost.json');
+const imageHostConfigPath = () => path.join(app.getPath('userData'), 'imagehost.json');
 const readAiConfig = aiConfig.runtimeConfig;
 
 function registerIpc() {
   skillManager.registerSkillIpc();
+  const galleryClient = require('./gallery-client.cjs').createGalleryClient({
+    configPath: path.join(app.getPath('userData'), 'gallery-config.json'), safeStorage,
+  });
+  for (const [channel, method] of Object.entries({
+    'gallery-config-read': 'readConfig', 'gallery-config-save': 'saveConfig',
+    'gallery-categories': 'categories', 'gallery-search': 'search',
+    'gallery-collect': 'collect', 'gallery-job': 'job', 'gallery-read-image': 'readImage',
+  })) {
+    ipcMain.handle(channel, async (_event, payload) => {
+      try { return await galleryClient[method](payload); }
+      catch (error) { return aiError(error); }
+    });
+  }
+  // Independent image services: no automatic request, credential fallback or retry.
+  const mediaClient = require('./media-client.cjs').createMediaClient();
+  const mediaRuns = new Map();
+  const mediaSeen = new Set();
+  const mediaKey = (event, requestId) => `${event.sender.id}:${requestId}`;
+  ipcMain.handle('media-config-read', () => {
+    try { return aiConfig.mediaPublicConfig(); } catch (error) { return aiError(error); }
+  });
+  ipcMain.handle('media-config-save', (_event, payload) => {
+    try { return aiConfig.saveMediaConfig(payload); } catch (error) { return aiError(error); }
+  });
+  ipcMain.handle('media-run', async (event, payload = {}) => {
+    if (typeof payload.requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(payload.requestId))
+      return {ok:false,error:'图片请求编号无效',code:'MEDIA_INPUT',retryable:false};
+    const key = mediaKey(event, payload.requestId);
+    if (mediaSeen.has(key) || [...mediaRuns.keys()].some(id => id.startsWith(`${event.sender.id}:`)))
+      return {ok:false,error:'图片请求已提交或正在进行，请勿重复提交',code:'MEDIA_DUPLICATE',retryable:false};
+    const controller = new AbortController();
+    const destroyed = () => controller.abort();
+    event.sender.once('destroyed', destroyed);
+    mediaRuns.set(key, controller);
+    mediaSeen.add(key);
+    if (mediaSeen.size > 500) mediaSeen.delete(mediaSeen.values().next().value);
+    try {
+      const runtime = aiConfig.mediaRuntimeConfig(payload.operation);
+      return {ok:true,...await mediaClient.run(payload,runtime.settings,runtime.apiKey,controller.signal)};
+    } catch (error) { return aiError(error); }
+    finally { mediaRuns.delete(key); if (!event.sender.isDestroyed()) event.sender.removeListener('destroyed',destroyed); }
+  });
+  ipcMain.handle('media-cancel', (event, payload = {}) => {
+    mediaRuns.get(mediaKey(event, payload.requestId))?.abort();
+    return {ok:true};
+  });
   ipcMain.handle('window-minimize', () => {
     const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
     win?.minimize();
@@ -163,7 +210,9 @@ function registerIpc() {
   });
   ipcMain.handle('read-imagehost-config', () => {
     try {
-      const config = JSON.parse(fs.readFileSync(IMAGEHOST_CONFIG, 'utf8'));
+      const currentPath = imageHostConfigPath();
+      const sourcePath = fs.existsSync(currentPath) ? currentPath : LEGACY_IMAGEHOST_CONFIG;
+      const config = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
       return { ok: true, config: config || {} };
     } catch {
       return { ok: true, config: {} };
@@ -171,8 +220,9 @@ function registerIpc() {
   });
   ipcMain.handle('save-imagehost-config', (_e, payload) => {
     try {
-      fs.mkdirSync(path.dirname(IMAGEHOST_CONFIG), { recursive: true });
-      fs.writeFileSync(IMAGEHOST_CONFIG, JSON.stringify(payload || {}, null, 2), 'utf8');
+      const configPath = imageHostConfigPath();
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(configPath, JSON.stringify(payload || {}, null, 2), 'utf8');
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String(err && err.message ? err.message : err) };
@@ -412,6 +462,28 @@ function registerIpc() {
     return {ok:true};
   });
   ipcMain.handle('llm-chat',async(e,payload={})=>generateCall(e,payload,async cfg=>({ok:true,reply:await chatWithProvider(payload,cfg)})));
+  const rewriteService = require('./editorial-rewrite.cjs').createEditorialRewriteService({
+    chat: chatWithProvider,
+    configuration: readAiConfig,
+  });
+  const rewriteSeen = new Set();
+  const rewritingOwners = new Set();
+  ipcMain.handle('editorial-rewrite', async (e, payload = {}) => {
+    if (typeof payload.requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(payload.requestId))
+      return aiError(new Error('修订请求编号无效，请重新打开修订面板'));
+    const key = generationKey(e, payload.requestId);
+    if (rewriteSeen.has(key) || rewritingOwners.has(e.sender.id))
+      return aiError(new Error('修订已经提交或仍在等待，请勿重复提交'));
+    rewriteSeen.add(key);
+    if (rewriteSeen.size > 500) rewriteSeen.delete(rewriteSeen.values().next().value);
+    rewritingOwners.add(e.sender.id);
+    try {
+      return await generateCall(e, payload, async cfg => ({
+        ok: true,
+        ...await rewriteService.rewrite(payload, cfg.AI_SIGNAL),
+      }));
+    } finally { rewritingOwners.delete(e.sender.id); }
+  });
   ipcMain.handle('generate-article',async(e,payload={})=>generateCall(e,payload,async cfg=>{
     const result=await runPipeline(payload,cfg);
     return {ok:true,mode:result.mode,chinese:result.chinese,blocks:Array.isArray(result.blocks)?result.blocks:[]};

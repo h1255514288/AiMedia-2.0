@@ -55,8 +55,11 @@ export function AccountGrid() {
     .filter(
       ({ group, accounts }) =>
         accounts.length > 0 ||
-        (normalized &&
-          matchQuery(normalized, group.name, group.note)),
+        (!(group.wechatAccounts || []).length
+          ? kindFilter === "all" &&
+            matchStatus(!!group.authed, statusFilter) &&
+            matchQuery(normalized, group.name, group.note)
+          : !!normalized && matchQuery(normalized, group.name, group.note)),
     );
 
   const platformAccounts = (

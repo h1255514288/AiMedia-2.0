@@ -6,6 +6,7 @@ const out = path.resolve(".tmp-creation-check");
 fs.mkdirSync(out, { recursive: true });
 let fixture = fs
   .readFileSync("scripts/ui-test/fixture.tsx.template", "utf8")
+  .replace(/\r\n/g, "\n")
   .split("// Test-only export comparison")[0]
   .replace("<Toaster />", '<Toaster position="top-right" />')
   .replace(
@@ -99,7 +100,11 @@ app.whenReady().then(async () => {
     await win.loadURL(
       "http://127.0.0.1:5173/scripts/ui-test/.tmp-creation.html",
     );
-    await pause(1500);
+    await waitFor(
+      `[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==='创作工坊')`,
+      "application navigation loaded",
+      20000,
+    );
     await click("创作工坊");
     assert.equal(await step(), 0);
     assert.equal(
@@ -261,6 +266,7 @@ app.whenReady().then(async () => {
       ),
       "no generation on second page",
     );
+    await click("浏览排版模板");
     await js(
       `document.querySelector('[aria-label="选择模板 极简墨黑"]').click()`,
     );

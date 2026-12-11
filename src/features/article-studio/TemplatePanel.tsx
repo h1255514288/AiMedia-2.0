@@ -8,7 +8,7 @@ export function TemplatePanel() {
   if (contentType === "article" && layoutMode === "auto") {
     return (
       <section className="creation-template-panel">
-        <Card title="自动排版 · 写作 Skill">
+        <Card title="本地 Skill · 自动排版">
           <div className="flex flex-col gap-3 p-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Tag color="green">{skillLayout.themeName}</Tag>
@@ -17,11 +17,16 @@ export function TemplatePanel() {
               </span>
             </div>
             <p className="m-0 text-xs leading-relaxed text-muted-foreground">
-              系统已根据文章结构自动选择主题、章节组件、关键词标记和结尾互动区。自动排版模式下正文通过左侧自动预览查看。
+              使用所选本地规则的主题；选择自动主题时按正文结构匹配。排版、章节组件和图片在本机渲染，不增加模型调用。
             </p>
-            <Button size="small" onClick={() => setLayoutMode("fixed")}>
-              改用固定排版
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" onClick={() => setLayoutMode("fixed")}>
+                浏览排版模板
+              </Button>
+              <Button size="small" type="text" onClick={() => setLayoutMode("fixed")}>
+                改用固定排版
+              </Button>
+            </div>
           </div>
         </Card>
       </section>

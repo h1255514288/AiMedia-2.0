@@ -1,0 +1,88 @@
+import React, { useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ArticleEditor } from '../../src/features/article-studio/ArticleEditor';
+import { useArticleStudio } from '../../src/features/article-studio/useArticleStudio';
+import { ArticleWorkspaceProvider } from '../../src/features/article-studio/workspace-context';
+import { Toaster } from '../../src/components/ui/sonner';
+import { ConfirmationHost } from '../../src/components/shared/controls';
+import * as store from '../../src/data/localStore';
+import '../../src/ui.css';
+import '../../src/styles.css';
+import '../../src/workspace.css';
+
+const state = window as any;
+state.__calls = JSON.parse(sessionStorage.getItem('editorial-fixture-calls') || '[]');
+state.__mode = 'changed';
+state.__revisionText = '先把资料和操作步骤写清楚，再用工具整理表达。版本 2.0.8 的操作记录已经保留。';
+const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+state.__initialBlocks = [
+  { id: 'rewrite-title', type: 'title', text: '自然表达修订验收稿' },
+  { id: 'rewrite-p', type: 'p', text: '在当今时代，我们需要充分发挥工具的作用，提升内容的整体质量。版本 2.0.8 的操作记录已经保留。' },
+  { id: 'rewrite-heading', type: 'h2', text: '核对资料之后再修改' },
+  { id: 'rewrite-card', type: 'card', text: '保留原始记录，修改表达之前先检查事实与来源。' },
+  { id: 'rewrite-image', type: 'image', text: '本地测试图注', src: pixel },
+  { id: 'rewrite-list', type: 'list', items: ['核对名称、日期和数字', '检查来源与操作条件'] },
+  { id: 'rewrite-divider', type: 'divider' },
+  { id: 'rewrite-tip', type: 'tip', text: '事实不完整时，先补资料，再开始修订。' },
+  { id: 'rewrite-link', type: 'p', text: '来源：https://example.invalid/reference' },
+];
+if (!localStorage.getItem('editorial-fixture-seeded')) {
+  const a = { id: 'rewrite-a', title: '自然表达修订验收稿', time: '2026-12-11T08:00:00Z', tag: '明确播种的界面验收资料', kind: 'article', sourceText: '隔离测试资料，不是真实作品。', templateId: 't33', layoutMode: 'fixed', coverImageUrl: pixel, blocks: state.__initialBlocks, status: '发布失败', error: '上一轮测试发布失败' };
+  const b = { ...a, id: 'rewrite-b', title: '另一个真实状态验收稿', blocks: state.__initialBlocks.map((block: any) => block.type === 'title' ? { ...block, text: '另一个真实状态验收稿' } : { ...block }) };
+  store.saveArticleHistoryItem(a as any);
+  store.saveArticleHistoryItem(b as any);
+  localStorage.setItem('wangaohui:working-draft-v1', JSON.stringify({ source: a.sourceText, blocks: a.blocks, coverImageUrl: pixel, contentType: 'article', historyId: a.id, savedAt: a.time, articleSourceText: a.sourceText }));
+  localStorage.setItem('wangaohui:articleLayoutMode', 'fixed');
+  localStorage.setItem('wangaohui:lastArticleTemplate', 't33');
+  localStorage.setItem('wangaohui:imagesMigrated', '1');
+  localStorage.setItem('editorial-fixture-seeded', '1');
+}
+state.__store = store;
+const realWrite = Storage.prototype.setItem;
+state.__historyWrites = 0;
+Storage.prototype.setItem = function (key, value) {
+  realWrite.call(this, key, value);
+  if (key === 'wangaohui:articleHistory') state.__historyWrites++;
+};
+window.wangaohui = new Proxy({} as any, {
+  get: (_target, name: string) => {
+    if (name === 'platform') return 'win32';
+    if (name.startsWith('on')) return () => () => {};
+    return async (payload: any = {}) => {
+      state.__calls.push({ name, payload });
+      realWrite.call(sessionStorage, 'editorial-fixture-calls', JSON.stringify(state.__calls));
+      if (name === 'readAiConfig') return { ok: true, service: 'custom', provider: 'custom', model: 'configured-local-fixture-model', baseUrl: 'https://example.invalid/v1/chat/completions', hasApiKey: true, qilingConfigured: false };
+      if (name === 'editorialRewrite') {
+        if (state.__mode === 'failure') return { ok: false, error: '测试文字接口拒绝请求，未自动重试。' };
+        const blocks = payload.blocks.map((block: any) => block.id === 'rewrite-p' && state.__mode !== 'unchanged' ? { ...block, text: state.__revisionText } : { ...block });
+        const changedBlocks = blocks.filter((block: any, index: number) => JSON.stringify(block) !== JSON.stringify(payload.blocks[index])).length;
+        const count = (items: any[]) => items.reduce((sum, block) => sum + Array.from(block.items ? block.items.join('\n') : block.text || '').length, 0);
+        const result = { ok: true, blocks, unchanged: changedBlocks === 0,
+          changes: { totalBlocks: blocks.length, changedBlocks, changedItems: 0, charactersBefore: count(payload.blocks), charactersAfter: count(blocks) }, warnings: [] };
+        if (state.__mode === 'deferred') return await new Promise(resolve => {
+          state.__releaseRewrite = () => { state.__releaseRewrite = null; resolve(result); };
+        });
+        return result;
+      }
+      if (name === 'cancelGeneration') return { ok: true };
+      if (name === 'skillsList' || name === 'skillsCheck') return { ok: true, skills: [], results: [] };
+      if (name === 'appVersion') return '2.0.8';
+      if (name === 'readImage') return { ok: true, dataUrl: payload.src };
+      if (['llmChat', 'generateArticle', 'qilingRemovePrice', 'qilingRemoveStart', 'qilingRemovePoll', 'platformPublish', 'mediaRun'].includes(name)) throw Error('Unexpected external operation: ' + name);
+      return { ok: true, entries: [], orders: [], files: [], images: [], accounts: [] };
+    };
+  },
+});
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (resource, options) => {
+  const url = new URL(String(resource), location.href);
+  if (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.protocol === 'data:') return nativeFetch(resource, options);
+  throw Error('External network is blocked in the editorial rewrite UI fixture');
+};
+function Harness() {
+  const workspace = useArticleStudio();
+  state.__editor = workspace;
+  useEffect(() => { state.__rewriteReady = true; return () => { state.__rewriteReady = false; }; }, []);
+  return <ArticleWorkspaceProvider value={workspace}><main className="app-content rewrite-fixture"><ArticleEditor /></main><Toaster /><ConfirmationHost /></ArticleWorkspaceProvider>;
+}
+createRoot(document.getElementById('root')!).render(<React.StrictMode><Harness /></React.StrictMode>);

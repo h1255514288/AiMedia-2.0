@@ -115,7 +115,8 @@ app.whenReady().then(async () => {
     await win.loadURL(
       "http://127.0.0.1:5173/scripts/ui-test/.tmp-history.html",
     );
-    await pause(1400);
+    for (let attempt = 0; attempt < 100 && !(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`)); attempt++) await pause(100);
+    assert(await js(`!!document.querySelector('nav[aria-label="主导航"] button')`), "history fixture initialized");
     await click("创作工坊");
     await click("历史作品");
     assert.equal(await count(), 10);

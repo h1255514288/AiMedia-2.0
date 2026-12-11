@@ -1,5 +1,6 @@
 import { Empty } from "@/components/shared/controls";
 import { templateClasses } from "@/data/articleTemplates";
+import { handleArticleLink } from "@/utils/articleLinks";
 import { renderArticleBody,renderStickerBody } from "../article-renderer";
 import { useArticleWorkspace } from "../workspace-context";
 export function ArticleCanvas() {
@@ -69,7 +70,7 @@ export function ArticleCanvas() {
               <span>{skillLayout.themeReason}</span>
               <span>如需逐块编辑，请切换为「固定排版」。</span>
             </div>
-            <div dangerouslySetInnerHTML={{ __html: skillLayout.html }} />
+            <div onClick={handleArticleLink} dangerouslySetInnerHTML={{ __html: skillLayout.html }} />
           </>
         )
       ) : (

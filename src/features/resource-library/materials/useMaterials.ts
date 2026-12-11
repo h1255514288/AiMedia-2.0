@@ -145,7 +145,7 @@ export function useMaterials() {
     const cfg = loadPrompt();
     setAiLoading(true);
     try {
-      // 自动拉取真实热点/微信爆文作为参考，避免素材凭空编造、过不了 AI 率
+      // 保留可用资料的出处与时间，不能把参考数量等同于事实核验。
       let realRefText = "";
       try {
         const [hotRes, wechatRes] = await Promise.allSettled([
@@ -167,7 +167,7 @@ export function useMaterials() {
             const body = String(a.content_text || a.summary || "")
               .replace(/\s+/g, " ")
               .slice(0, 500);
-            refs.push(`标题：${a.title}\n内容：${body}`);
+            refs.push(`标题：${a.title}\n来源：${a.stable_url || a.url || '来源链接未返回'}\n发布时间：${a.published_at || '未知'}\n可用正文或摘要：${body}`);
           }
         }
         realRefText = refs.join("\n\n").slice(0, 6000);
@@ -183,10 +183,9 @@ export function useMaterials() {
         user += `\n\n【真实素材参考（facts 和 story 必须来自以下内容或基于其改写，禁止编造）】\n${realRefText}`;
       } else {
         user +=
-          "\n\n（本次未获取到真实素材参考：可以生成选题大纲，但 facts/story 只能作为示例，不能当作真实信息。）";
+          "\n\n（本次未获取到真实素材参考：只生成选题、大纲和待补资料；facts 写待补资料，story 为空，不编造事实或案例。）";
       }
-      // 无论自定义提示词是什么，都强制注入爆款大纲框架（只按结构，不照抄内容）
-      user += `\n\n【大纲结构模板（只按此结构组织 outline，禁止照抄模板里的具体内容）】\n${DEFAULT_OUTLINE_FRAMEWORK}\n请严格按照模板中的六段结构生成每个素材的 outline：一段对应“开篇痛点切入”、二段对应“矛盾层层拆解”、三段对应“核心观点”、四段对应“分段落地”、五段对应“结尾升华”、六段对应“标题模板”；每一段的内容必须结合账号定位重新写，禁止照搬模板中的例子、金句和标题。`;
+      user += `\n\n【可选文章结构】\n${DEFAULT_OUTLINE_FRAMEWORK}\n依据账号定位与题材选择结构，优先遵循用户明确指定的结构；只组织信息功能，不复制参考中的独特措辞、人物故事或未经核实的事实。`;
       const r = await callWithRetry(async () => {
         const api = window.wangaohui;
         if (!api) throw new Error("请通过桌面应用运行后使用 AI 生成");

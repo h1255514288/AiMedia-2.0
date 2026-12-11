@@ -23,25 +23,29 @@ StickerCoverTemplate,
 import { DEFAULT_COVER_ZONE } from "@/data/stickerTemplates";
 import { useEffect,useRef } from "react";
 import { Block,BlockType,buildLayoutGroups,TOOLBAR } from "./model";
-export function BlockView({ block, accent }: { block: Block; accent: string }) {
+import { renderInlineText } from "@/utils/inlineText";
+import { handleArticleLink } from "@/utils/articleLinks";
+import { journalDropCapIndex } from "@/utils/articleHtml";
+export function BlockView({ block, accent, dropCap = false }: { block: Block; accent: string; dropCap?: boolean }) {
+  const richText = { __html: renderInlineText(block.text || "") };
   switch (block.type) {
     case "title":
-      return <h1 className="ae-title">{block.text}</h1>;
+      return <h1 className="ae-title" dangerouslySetInnerHTML={richText} />;
     case "subtitle":
-      return <div className="ae-subtitle">{block.text}</div>;
+      return <div className="ae-subtitle" dangerouslySetInnerHTML={richText} />;
     case "h2":
-      return <div className="ae-h2">{block.text}</div>;
+      return <div className="ae-h2" dangerouslySetInnerHTML={richText} />;
     case "p":
-      return <p className="ae-p">{block.text}</p>;
+      return <p className={`ae-p${dropCap ? " ae-drop-cap" : ""}`} dangerouslySetInnerHTML={richText} />;
     case "quote":
-      return <div className="ae-quote">{block.text}</div>;
+      return <div className="ae-quote" dangerouslySetInnerHTML={richText} />;
     case "card":
-      return <div className="ae-card">{block.text}</div>;
+      return <div className="ae-card" dangerouslySetInnerHTML={richText} />;
     case "list":
       return (
         <ul className="ae-list">
           {block.items?.map((item, i) => (
-            <li key={i}>{item}</li>
+            <li key={i} dangerouslySetInnerHTML={{ __html: renderInlineText(item) }} />
           ))}
         </ul>
       );
@@ -70,7 +74,7 @@ export function BlockView({ block, accent }: { block: Block; accent: string }) {
       return (
         <div className="ae-tip">
           <span className="ae-tip-mark">提示</span>
-          <span>{block.text}</span>
+          <span dangerouslySetInnerHTML={richText} />
         </div>
       );
     case "image":
@@ -98,7 +102,7 @@ export function BlockView({ block, accent }: { block: Block; accent: string }) {
     case "divider":
       return <div className="ae-divider" />;
     case "cta":
-      return <div className="ae-cta">{block.text}</div>;
+      return <div className="ae-cta" dangerouslySetInnerHTML={richText} />;
     default:
       return null;
   }
@@ -122,6 +126,7 @@ export function InlineEditable({
     if (ref.current && ref.current.textContent !== initial) {
       ref.current.textContent = initial;
     }
+    ref.current?.focus();
     // 只在挂载时写入初始内容，避免输入时光标跳动
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -155,11 +160,14 @@ export function renderArticleBody(
   onUploadImage?: (id: string) => void,
   edit?: InlineEditController,
 ) {
+  const dropCapBlock = template.layout === "journal" ? blocks[journalDropCapIndex(blocks)] : undefined;
   const wrap = (b: Block) => {
     const isEditing = edit?.editingId === b.id;
     return (
       <div
         className={`ae-block${isEditing ? " ae-block-editing" : ""}`}
+        data-article-block-id={b.id}
+        tabIndex={-1}
         key={b.id}
       >
         {b.type === "image" && onUploadImage && !isEditing && (
@@ -196,6 +204,7 @@ export function renderArticleBody(
         )}
         <div
           className="ae-editable"
+          onClickCapture={(event) => handleArticleLink(event, !edit)}
           onClick={() => {
             if (!isEditing && edit && b.type !== "divider") edit.onStart(b);
           }}
@@ -231,7 +240,7 @@ export function renderArticleBody(
               />
             )
           ) : (
-            <BlockView block={b} accent={template.accent} />
+            <BlockView block={b} accent={template.accent} dropCap={b === dropCapBlock} />
           )}
         </div>
       </div>

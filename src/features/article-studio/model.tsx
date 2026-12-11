@@ -283,30 +283,40 @@ export const VARIANT_KEYS: VariantKey[] = [
   "list",
 ];
 
-export let parseUid = 500;
+// UUIDs survive application restarts and cannot collide with restored legacy IDs.
 
 export function parseArticle(text: string): Block[] {
   const lines = text
+    .trim()
+    .replace(/^```(?:markdown|md|text)?\s*\n/i, "")
+    .replace(/\n```\s*$/, "")
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .map((l) => l.trim());
   const blocks: Block[] = [];
   let hasTitle = false;
   let hasSubtitle = false;
   const ctaPattern = /(在看|点赞|关注|转发|收藏)/;
   const flushList = (items: string[]) => {
     if (items.length > 0)
-      blocks.push({ id: `b${parseUid++}`, type: "list", items });
+      blocks.push({ id: `b${nextParseUid()}`, type: "list", items });
   };
   let listItems: string[] = [];
+  let inQuote = false;
   for (const line of lines) {
+    if (!line) {
+      flushList(listItems);
+      listItems = [];
+      inQuote = false;
+      continue;
+    }
+    if (!/^>\s?/.test(line)) inQuote = false;
     const heading = line.match(/^(#{1,6})\s*/);
     if (heading) {
       flushList(listItems);
       listItems = [];
       const isTitle = heading[1].length === 1 && !hasTitle;
       blocks.push({
-        id: `b${parseUid++}`,
+        id: `b${nextParseUid()}`,
         type: isTitle ? "title" : "h2",
         text: line.slice(heading[0].length),
       });
@@ -314,35 +324,35 @@ export function parseArticle(text: string): Block[] {
     } else if (/^>\s?/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({
-        id: `b${parseUid++}`,
-        type: "quote",
-        text: line.replace(/^>\s?/, ""),
-      });
+      const quoteText = line.replace(/^>\s?/, "");
+      const previous = blocks[blocks.length - 1];
+      if (inQuote && previous?.type === "quote") previous.text += `\n${quoteText}`;
+      else blocks.push({ id: `b${nextParseUid()}`, type: "quote", text: quoteText });
+      inQuote = true;
     } else if (/^!\[([^\]]*)\]\([^)]*\)/.test(line)) {
       flushList(listItems);
       listItems = [];
       const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)/);
       blocks.push({
-        id: `b${parseUid++}`,
+        id: `b${nextParseUid()}`,
         type: "image",
         text: imgMatch?.[1] || "图片",
         src: imgMatch?.[2] || undefined,
       });
-    } else if (/^[-*•]\s+/.test(line)) {
-      listItems.push(line.replace(/^[-*•]\s+/, ""));
-    } else if (/^---+$/.test(line)) {
+    } else if (/^(?:[-*•]\s+|\d+(?:[.)]\s+|、\s*))/.test(line)) {
+      listItems.push(line.replace(/^(?:[-*•]\s+|\d+(?:[.)]\s+|、\s*))/, ""));
+    } else if (/^[-*_]{3,}$/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "divider" });
+      blocks.push({ id: `b${nextParseUid()}`, type: "divider" });
     } else if (line.length <= 40 && ctaPattern.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "cta", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "cta", text: line });
     } else if (!hasTitle && line.length <= 30 && !/[。！？!?]$/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "title", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "title", text: line });
       hasTitle = true;
     } else if (
       hasTitle &&
@@ -353,7 +363,7 @@ export function parseArticle(text: string): Block[] {
     ) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "subtitle", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "subtitle", text: line });
       hasSubtitle = true;
     } else if (
       hasTitle &&
@@ -363,11 +373,11 @@ export function parseArticle(text: string): Block[] {
     ) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "h2", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "h2", text: line });
     } else {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "p", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "p", text: line });
     }
   }
   flushList(listItems);
@@ -416,30 +426,16 @@ export function isTitleDuplicate(text: string, title: string): boolean {
 }
 
 export function promoteFirstTitle(blocks: Block[]): Block[] {
+  // A supplied title is authoritative. Short opening paragraphs are still body text.
+  if (blocks.some(block => block.type === "title" && normalizeTitleText(block.text || ""))) return blocks;
   const idx = blocks.findIndex((b) => b.type === "p");
   if (idx < 0) return blocks;
   const first = normalizeTitleText(blocks[idx].text || "");
   if (!first || first.length > 60 || /[。！？!?]$/.test(first)) return blocks;
   const tIdx = blocks.findIndex((b) => b.type === "title");
-  const cur = tIdx >= 0 ? normalizeTitleText(blocks[tIdx].text || "") : "";
-  const useAsTitle = first !== cur;
-  let next: Block[] = blocks;
-  if (useAsTitle) {
-    const titleBlock: Block =
-      tIdx >= 0
-        ? { ...blocks[tIdx], text: first }
-        : { id: `b${uid++}`, type: "title", text: first };
-    next =
-      tIdx >= 0
-        ? blocks.map((b, i) => (i === tIdx ? titleBlock : b))
-        : [titleBlock, ...blocks];
-  }
-  const tt = useAsTitle ? first : cur;
-  return tt
-    ? next.filter(
-        (b) => b.type === "title" || !isTitleDuplicate(b.text || "", tt),
-      )
-    : next;
+  const titleBlock: Block = tIdx >= 0 ? { ...blocks[tIdx], text: first } : { ...blocks[idx], type: "title", text: first };
+  if (tIdx < 0) return blocks.map((block, index) => index === idx ? titleBlock : block);
+  return blocks.flatMap((block, index) => index === idx ? [] : [index === tIdx ? titleBlock : block]);
 }
 
 export function cleanLabelPrefix(s: string): string {
@@ -451,7 +447,6 @@ export function cleanLabelPrefix(s: string): string {
     .trim();
 }
 
-export let uid = 100;
 
 export function buildLayoutGroups(
   blocks: Block[],
@@ -481,8 +476,8 @@ export function buildLayoutGroups(
 }
 
 export function nextBlockUid() {
-  return uid++;
+  return crypto.randomUUID();
 }
 export function nextParseUid() {
-  return parseUid++;
+  return crypto.randomUUID();
 }

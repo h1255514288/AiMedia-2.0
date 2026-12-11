@@ -1,2 +1,5 @@
 * text=auto
 src/assets/fonts/OFL.txt -whitespace
+# Keep delivered viewer/specification bytes aligned with their SHA-256 receipts.
+docs/design/*.workflow.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+docs/design/*.html -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

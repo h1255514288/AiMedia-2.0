@@ -1,344 +1,126 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  ChevronLeftOutlined,
-  ChevronRightOutlined,
-  DatabaseOutlined,
-  FileTextOutlined,
-  FolderOpenOutlined,
-  QuestionCircleOutlined,
-  ScheduleOutlined,
-  SendOutlined,
-  TeamOutlined,
-  SettingOutlined,
-} from "@/components/shared/icons";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+  ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, Cross2Icon, FileTextIcon,
+  GearIcon, ImageIcon, LayersIcon, MagnifyingGlassIcon, MinusIcon, QuestionMarkCircledIcon,
+  ReaderIcon, RocketIcon, SquareIcon, StackIcon, TimerIcon, ViewGridIcon, PersonIcon,
+} from "@radix-ui/react-icons";
+import { Input, Modal } from "@/components/shared/controls";
 import { useAccountKeepAlive } from "@/hooks/useAccountKeepAlive";
-import { cn } from "@/lib/utils";
-import { ReactNode, useEffect, useState } from "react";
+import { loadArticleHistory, type ArticleHistoryItem } from "@/data/localStore";
 import { PageActionsSlot } from "./page-actions";
-import logoMarkCustom from "../assets/logo-mark-custom.png";
+import logo from "../assets/logo-mark-custom.png";
+import "./studio-shell.css";
 
-export type PageKey =
-  | "resource"
-  | "accounts"
-  | "article"
-  | "publish"
-  | "task"
-  | "ai"
-  | "skills"
-  | "help";
-
-/** 分组导航：内容生产（取材 → 成稿）/ 发布运营（账号 → 发布 → 托管）/ 系统。 */
-const NAV_GROUPS: {
-  label: string;
-  items: { key: PageKey; label: string; icon: ReactNode }[];
-}[] = [
-  {
-    label: "内容生产",
-    items: [
-      { key: "resource", label: "资源管理", icon: <DatabaseOutlined /> },
-      { key: "article", label: "创作工坊", icon: <FileTextOutlined /> },
-    ],
-  },
-  {
-    label: "发布运营",
-    items: [
-      { key: "accounts", label: "账号中心", icon: <TeamOutlined /> },
-      { key: "publish", label: "内容发布", icon: <SendOutlined /> },
-      { key: "task", label: "自动托管", icon: <ScheduleOutlined /> },
-    ],
-  },
-  {
-    label: "系统",
-    items: [
-      { key: "ai", label: "AI 配置", icon: <SettingOutlined /> },
-      { key: "skills", label: "Skill 管理", icon: <FolderOpenOutlined /> },
-      { key: "help", label: "使用帮助", icon: <QuestionCircleOutlined /> },
-    ],
-  },
+export type PageKey = "workbench" | "resource" | "accounts" | "article" | "media" | "gallery" | "research" | "templates" | "publish" | "task" | "ai" | "skills" | "help";
+export const STUDIO_PAGES: { key: PageKey; label: string; desc: string; group: string; icon: ReactNode }[] = [
+  { key: "workbench", label: "工作台", desc: "从一个想法，到一篇准备好发布的作品", group: "创作空间", icon: <ViewGridIcon /> },
+  { key: "article", label: "创作工坊", desc: "整理思路，完成写作、图文编排与发布前检查", group: "创作空间", icon: <FileTextIcon /> },
+  { key: "research", label: "选题与对标", desc: "选择文章类型，拆解参考结构，整理自己的创作任务", group: "创作空间", icon: <ReaderIcon /> },
+  { key: "media", label: "图文工作台", desc: "生成、编辑和理解图片，为文章准备合适的视觉素材", group: "创作空间", icon: <ImageIcon /> },
+  { key: "gallery", label: "图库中心", desc: "管理本地图片，连接在线图库，按分类采集和整理素材", group: "创作空间", icon: <ImageIcon /> },
+  { key: "templates", label: "模板中心", desc: "按内容和平台选择版式，用你的正文试排", group: "创作空间", icon: <LayersIcon /> },
+  { key: "resource", label: "资源管理", desc: "发现选题，整理自己的资料和图片", group: "创作空间", icon: <StackIcon /> },
+  { key: "publish", label: "内容发布", desc: "统一管理待发布作品、平台草稿和发布记录", group: "发布运营", icon: <RocketIcon /> },
+  { key: "accounts", label: "账号中心", desc: "管理平台账号及登录状态", group: "发布运营", icon: <PersonIcon /> },
+  { key: "task", label: "自动托管", desc: "安排内容任务，查看执行进度与结果", group: "发布运营", icon: <TimerIcon /> },
+  { key: "skills", label: "Skill 管理", desc: "维护随应用分发的本地规则，建立自己的写作方法", group: "工作空间设置", icon: <ReaderIcon /> },
+  { key: "ai", label: "AI 配置", desc: "分别配置文字模型、图片生成和图文分析服务", group: "工作空间设置", icon: <GearIcon /> },
+  { key: "help", label: "使用帮助", desc: "了解工作流、服务费用和常见问题", group: "工作空间设置", icon: <QuestionMarkCircledIcon /> },
 ];
 
-const TITLES: Record<PageKey, { title: string; desc: string }> = {
-  resource: {
-    title: "资源管理",
-    desc: "近7天热点与图片素材，持续更新",
-  },
-  accounts: {
-    title: "账号中心",
-    desc: "公众号 / 头条号 / 百家号登录与登录态维护",
-  },
-  article: { title: "创作工坊", desc: "AI 生成爆款文章，一键套用排版模板" },
-  publish: { title: "内容发布", desc: "多平台账号管理与一键发布" },
-  task: { title: "自动托管", desc: "定时批量生产与自动发布" },
-  ai: {
-    title: "AI 配置",
-    desc: "手动配置文本模型，或使用一键授权",
-  },
-  skills: {
-    title: "Skill 管理",
-    desc: "安装、更新和管理写作与公众号排版 Skill",
-  },
-  help: { title: "使用帮助", desc: "常见问题，点开即可查看" },
-};
-
-const COLLAPSE_KEY = "wangaohui:sidebar-collapsed";
-/** macOS 顶部留给系统红黄绿灯的高度（标题栏条与侧边栏同步）。 */
-const MAC_TITLEBAR_HEIGHT = 32;
-
-/** 未启用 Tailwind preflight：原生 button 需要显式去掉浏览器默认边框与底色。 */
-const PLAIN_BUTTON = "border-0 bg-transparent";
-
-const DRAG = { WebkitAppRegion: "drag" } as React.CSSProperties;
-const NO_DRAG = { WebkitAppRegion: "no-drag" } as React.CSSProperties;
-
-/** 主进程通过 preload 暴露真实平台；测试环境回退到 UA。 */
-function detectPlatform(): "darwin" | "win32" | "linux" {
-  const raw = (window.wangaohui as { platform?: unknown } | undefined)
-    ?.platform;
-  if (typeof raw === "string" && raw)
-    return raw as "darwin" | "win32" | "linux";
-  const ua = navigator.userAgent;
-  if (/Mac/i.test(ua)) return "darwin";
-  if (/Win/i.test(ua)) return "win32";
-  return "linux";
+function platform() {
+  const value = (window.wangaohui as unknown as { platform?: string } | undefined)?.platform;
+  return typeof value === "string" ? value : /Mac/i.test(navigator.userAgent) ? "darwin" : "win32";
 }
 
 interface Props {
   page: PageKey;
-  onNavigate: (p: PageKey) => void;
+  onNavigate: (page: PageKey) => void;
+  onOpenArticle?: (article: ArticleHistoryItem) => void;
   children: ReactNode;
 }
 
-export default function AppShell({ page, onNavigate, children }: Props) {
-  const brandLogo = logoMarkCustom;
-  const appName = "万稿汇";
-  const siteName = "开源内容创作工具";
-  const isMac = detectPlatform() === "darwin";
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(COLLAPSE_KEY) === "1",
-  );
-  /** 页头右侧主操作槽：由各页面通过 <PageActions when={active}> 注册。 */
+export default function AppShell({ page, onNavigate, onOpenArticle, children }: Props) {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("wangaohui:sidebar-collapsed") === "1");
   const [pageActions, setPageActions] = useState<ReactNode>(null);
-
-  useEffect(() => {
-    document.title = appName;
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
-  }, [collapsed]);
-
-  // 对齐参考项目：低频静默保鲜（不切换账号，只刷新 token/cookie），避免长时间无操作掉登录
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [recent, setRecent] = useState<ArticleHistoryItem[]>([]);
+  const current = STUDIO_PAGES.find(item => item.key === page)!;
+  const groups = [...new Set(STUDIO_PAGES.map(item => item.group))];
+  const openCommand = () => { setRecent(loadArticleHistory()); setCommandOpen(true); };
   useAccountKeepAlive();
-
+  useEffect(() => { document.title = `${current.label} · 万稿汇`; }, [current.label]);
+  useEffect(() => { localStorage.setItem("wangaohui:sidebar-collapsed", collapsed ? "1" : "0"); }, [collapsed]);
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault(); setRecent(loadArticleHistory()); setCommandOpen(value => !value);
+      }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, []);
+  const results = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase();
+    return {
+      pages: STUDIO_PAGES.filter(item => `${item.label} ${item.desc}`.toLocaleLowerCase().includes(term)),
+      articles: recent.filter(item => item.title.toLocaleLowerCase().includes(term)).slice(0, 6),
+    };
+  }, [query, recent]);
+  const go = (key: PageKey) => { onNavigate(key); setCommandOpen(false); setQuery(""); };
   return (
-    <TooltipProvider delayDuration={200}>
-      <div className="flex h-screen overflow-hidden bg-background text-foreground">
-        <aside
-          className={cn(
-            "flex shrink-0 flex-col border-r border-border bg-surface-subtle transition-[width] duration-200 ease-out",
-            collapsed ? "w-[72px]" : "w-[196px]",
-          )}
-        >
-          {/* macOS：红黄绿灯浮在侧边栏上方，这里留出高度并保持可拖动 */}
-          {isMac && (
-            <div
-              className="shrink-0"
-              style={{ height: MAC_TITLEBAR_HEIGHT, ...DRAG }}
-            />
-          )}
-
-          <div
-            className={cn(
-              "flex items-center gap-2.5 px-3 pt-3 pb-2",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            <img
-              src={brandLogo}
-              className="size-9 shrink-0 rounded-[10px] object-cover"
-              alt={appName}
-            />
-            {!collapsed && (
-              <div className="min-w-0">
-                <div className="truncate text-[15px] leading-tight font-semibold">
-                  {appName}
-                </div>
-                <div className="truncate text-[11px] text-muted-foreground">
-                  {siteName}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <nav
-            aria-label="主导航"
-            className="flex flex-1 flex-col overflow-y-auto px-2 pt-0.5 pb-2"
-          >
-            {NAV_GROUPS.map((group, index) => (
-              <div key={group.label} className="flex flex-col">
-                {collapsed
-                  ? index > 0 && (
-                      <div className="mx-2.5 my-2 border-t border-border-subtle" />
-                    )
-                  : (
-                      <div className="px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/70">
-                        {group.label}
-                      </div>
-                    )}
-                <div className="flex flex-col gap-0.5">
-                  {group.items.map((item) => {
-                    const active = item.key === page;
-                    const button = (
-                      <button
-                        key={item.key}
-                        type="button"
-                        aria-current={active ? "page" : undefined}
-                        aria-label={item.label}
-                        onClick={() => onNavigate(item.key)}
-                        className={cn(
-                          PLAIN_BUTTON,
-                          "flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors",
-                          collapsed && "justify-center px-0",
-                          active
-                            ? "bg-accent font-semibold text-accent-foreground"
-                            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                        )}
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center leading-none [&_svg]:block [&_svg]:size-[18px]">
-                          {item.icon}
-                        </span>
-                        {!collapsed && (
-                          <span className="truncate leading-5">{item.label}</span>
-                        )}
-                      </button>
-                    );
-                    return collapsed ? (
-                      <Tooltip key={item.key}>
-                        <TooltipTrigger asChild>{button}</TooltipTrigger>
-                        <TooltipContent side="right">{item.label}</TooltipContent>
-                      </Tooltip>
-                    ) : (
-                      button
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
-
-          <div className={cn("px-2 pb-2", collapsed && "px-1.5")}>
-            <button
-              type="button"
-              onClick={() => setCollapsed((value) => !value)}
-              aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-              aria-expanded={!collapsed}
-              className={cn(
-                PLAIN_BUTTON,
-                "flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground",
-                collapsed && "justify-center px-0",
-              )}
-            >
-              {collapsed ? (
-                <ChevronRightOutlined />
-              ) : (
-                <>
-                  <ChevronLeftOutlined />
-                  收起
-                </>
-              )}
-            </button>
-          </div>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            onDoubleClick={() => window.wangaohui?.winMaximize?.()}
-            className={cn(
-              "flex shrink-0 items-center px-6 select-none",
-              !isMac && "justify-between",
-            )}
-            style={{ height: MAC_TITLEBAR_HEIGHT, ...DRAG }}
-          >
-            {!isMac && (
-              <>
-                <div className="truncate text-xs text-muted-foreground">
-                  {appName}
-                </div>
-                <div className="flex items-center gap-0.5" style={NO_DRAG}>
-                  <button
-                    type="button"
-                    title="最小化"
-                    aria-label="最小化窗口"
-                    onClick={() => window.wangaohui?.winMinimize()}
-                    className={cn(
-                      PLAIN_BUTTON,
-                      "grid size-7 place-items-center rounded-md text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    ―
-                  </button>
-                  <button
-                    type="button"
-                    title="最大化"
-                    aria-label="最大化窗口"
-                    onClick={() => window.wangaohui?.winMaximize()}
-                    className={cn(
-                      PLAIN_BUTTON,
-                      "grid size-7 place-items-center rounded-md text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    □
-                  </button>
-                  <button
-                    type="button"
-                    title="关闭"
-                    aria-label="关闭窗口"
-                    onClick={() => window.wangaohui?.winClose()}
-                    className={cn(
-                      PLAIN_BUTTON,
-                      "grid size-7 place-items-center rounded-md text-base text-muted-foreground transition-colors hover:bg-destructive hover:text-white",
-                    )}
-                  >
-                    ×
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-
-          <header className="shrink-0 px-6 pb-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h1
-                  data-slot="page-title"
-                  className="m-0 truncate text-[22px] leading-tight font-semibold tracking-[-0.02em]"
-                >
-                  {TITLES[page].title}
-                </h1>
-                <p className="mt-1 mb-0 truncate text-xs text-muted-foreground">
-                  {TITLES[page].desc}
-                </p>
-              </div>
-              {pageActions ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  {pageActions}
-                </div>
-              ) : null}
-            </div>
-          </header>
-
-          <main className="app-content">
-            <PageActionsSlot.Provider value={setPageActions}>
-              {children}
-            </PageActionsSlot.Provider>
-          </main>
+    <div className={`studio-shell ${collapsed ? "is-collapsed" : ""}`}>
+      <aside className="studio-sidebar">
+        {platform() === "darwin" && <div className="studio-mac-spacer" />}
+        <button className="studio-brand" onClick={() => onNavigate("workbench")} title="返回工作台">
+          <img src={logo} alt="万稿汇" />
+          {!collapsed && <span><strong>万稿汇<span className="studio-brand-dot">.</span></strong><small>LOCAL CONTENT STUDIO</small></span>}
+        </button>
+        {!collapsed && <button className="studio-space" onClick={() => onNavigate("workbench")}><span className="studio-space-avatar">W</span><span><strong>个人工作空间</strong><small>本地创作 · 自由连接</small></span><ChevronRightIcon /></button>}
+        <nav aria-label="主导航" className="studio-navigation">
+          {groups.map(group => <div className="studio-nav-group" key={group}>
+            {!collapsed && <div className="studio-nav-label">{group}</div>}
+            {STUDIO_PAGES.filter(item => item.group === group).map(item => <button
+              key={item.key} type="button" title={item.label} aria-label={item.label}
+              aria-current={page === item.key ? "page" : undefined} onClick={() => onNavigate(item.key)}
+              className={`studio-nav-item ${page === item.key ? "is-active" : ""}`}>
+              {item.icon}{!collapsed && <span>{item.label}</span>}{!collapsed && page === item.key && <span className="studio-nav-active-dot" />}
+            </button>)}
+          </div>)}
+        </nav>
+        <div className="studio-sidebar-bottom">
+          {!collapsed && <div className="studio-local-note"><span className="studio-status-dot" /><span>数据保存在本机<small>外部服务按所选接口调用</small></span></div>}
+          <button className="studio-collapse" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"} aria-expanded={!collapsed}>
+            {collapsed ? <ChevronRightIcon /> : <><ChevronLeftIcon /><span>收起侧边栏</span></>}
+          </button>
         </div>
+      </aside>
+      <div className="studio-main">
+        <div className="studio-titlebar">
+          <div className="studio-breadcrumb"><span>工作空间</span><ChevronRightIcon /><strong>{current.group}</strong></div>
+          <div className="studio-titlebar-actions">
+            <button className="studio-command" onClick={openCommand} aria-label="搜索功能和作品"><MagnifyingGlassIcon /><span>搜索功能和作品</span><kbd>{platform() === "darwin" ? "⌘" : "Ctrl"} K</kbd></button>
+            {platform() !== "darwin" && <div className="studio-window-controls">
+              <button aria-label="最小化窗口" onClick={() => window.wangaohui?.winMinimize?.()}><MinusIcon /></button>
+              <button aria-label="最大化窗口" onClick={() => window.wangaohui?.winMaximize?.()}><SquareIcon /></button>
+              <button aria-label="关闭窗口" onClick={() => window.wangaohui?.winClose?.()}><Cross2Icon /></button>
+            </div>}
+          </div>
+        </div>
+        <header className="studio-page-header">
+          <div><div className="studio-eyebrow">{page === "workbench" ? "YOUR CREATIVE SPACE" : current.group}</div><h1 data-slot="page-title">{current.label}</h1><p>{current.desc}</p></div>
+          <div className="studio-page-actions">{pageActions}{page === "workbench" && <button className="studio-primary" onClick={() => onNavigate("article")}><FileTextIcon />开始创作<ArrowRightIcon /></button>}</div>
+        </header>
+        <main className="app-content"><PageActionsSlot.Provider value={setPageActions}>{children}</PageActionsSlot.Provider></main>
       </div>
-    </TooltipProvider>
+      <Modal title="搜索工作空间" open={commandOpen} onCancel={() => setCommandOpen(false)} footer={null} width={600}>
+        <Input aria-label="搜索功能或作品标题" autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="输入功能或作品标题…" />
+        <div className="studio-command-results"><p>功能入口</p>{results.pages.map(item => <button key={item.key} onClick={() => go(item.key)}>{item.icon}<span>{item.label}<small>{item.desc}</small></span><ArrowRightIcon /></button>)}
+          {!!results.articles.length && <p>本地作品</p>}{results.articles.map(item => <button key={item.id} onClick={() => { onOpenArticle?.(item); go("article"); }}><FileTextIcon /><span>{item.title}<small>{item.status || "草稿"}</small></span><ArrowRightIcon /></button>)}
+          {!results.pages.length && !results.articles.length && <p role="status">没有找到匹配的功能或作品</p>}
+        </div>
+      </Modal>
+    </div>
   );
 }

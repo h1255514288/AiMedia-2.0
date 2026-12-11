@@ -30,6 +30,9 @@ docs/screenshots/
 ai-config.json
 qiling-model-requests.json
 qiling-remove-tasks.json
+gallery-config.json
+gallery-data/
+release-test/
 *session*.json
 *cookie*.json
 *credentials*.json

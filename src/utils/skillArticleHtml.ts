@@ -1,4 +1,7 @@
+import { renderInlineText } from './inlineText';
+
 interface LayoutBlock {
+  id?: string;
   type: string;
   text?: string;
   items?: string[];
@@ -119,7 +122,7 @@ function escapeHtml(value: string): string {
 }
 
 function leaf(value: string): string {
-  return `<span leaf="">${escapeHtml(value)}</span>`;
+  return `<span leaf="">${renderInlineText(value)}</span>`;
 }
 
 function contentText(blocks: LayoutBlock[]): string {
@@ -177,7 +180,8 @@ function choosePhrase(text: string): string {
 
 function paragraphHtml(block: LayoutBlock, theme: SkillTheme): string {
   const text = block.text || "";
-  const phrase = choosePhrase(text);
+  // Do not split Markdown delimiters or links across automatically highlighted spans.
+  const phrase = /[`*_]|\[[^\]]+\]\(/.test(text) ? "" : choosePhrase(text);
   const style = `font-size:15px;line-height:1.92;color:${theme.body};margin:0 0 18px;text-align:justify;letter-spacing:0.2px;`;
   if (!phrase || !text.includes(phrase)) {
     return `<p style="${style}">${leaf(text)}</p>`;
@@ -268,20 +272,22 @@ function footerHtml(theme: SkillTheme): string {
 </section>`;
 }
 
-export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
+export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?: string; blockAnchors?: boolean } = {}): {
   html: string;
   themeId: string;
   themeName: string;
   themeReason: string;
 } {
-  const theme = chooseSkillTheme(blocks);
+  const selectedTheme = THEMES.find((item) => item.id === options.themeId);
+  const theme = selectedTheme || chooseSkillTheme(blocks);
   const title =
     blocks.find((block) => block.type === "title")?.text?.trim() || "未命名文章";
   const firstHeading = blocks.findIndex((block) => block.type === "h2");
-  const leadQuote =
+  const leadQuoteBlock =
     blocks
       .slice(0, firstHeading >= 0 ? firstHeading : blocks.length)
-      .find((block) => block.type === "quote")?.text || "";
+      .find((block) => block.type === "quote" && !!block.text?.trim());
+  const leadQuote = leadQuoteBlock?.text || "";
   const headings = blocks
     .filter((block) => block.type === "h2")
     .map((block) => block.text || "")
@@ -290,8 +296,13 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
   let chapterNo = 0;
   let hasCta = false;
   const body: string[] = [];
+  // Editor navigation attributes are opt-in; exported platform HTML stays unchanged.
+  const withAnchor = (html: string, block?: LayoutBlock) => options.blockAnchors && block?.id
+    ? html.replace(/^<([a-z][a-z0-9]*)(?=[\s>])/i, `<$1 data-article-block-id="${escapeHtml(block.id)}" tabindex="-1"`)
+    : html;
   for (const block of blocks) {
-    if (block.type === "title" || block.text === leadQuote) continue;
+    if (block.type === "title" || block === leadQuoteBlock) continue;
+    const bodyStart = body.length;
     switch (block.type) {
       case "h2":
         body.push(chapterHtml(block.text || "", chapterNo++, theme));
@@ -311,7 +322,7 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
         body.push(`<section style="margin:0 0 22px;padding:15px 18px;border-radius:10px;background:${theme.soft};border-left:4px solid ${theme.accent};"><p style="margin:0;font-size:14px;line-height:1.82;color:${theme.body};">${leaf(block.text || "")}</p></section>`);
         break;
       case "image":
-        // 自动排版只生成文字版式，封面在发布阶段从图库按标签随机选择。
+        body.push(imageHtml(block, theme));
         break;
       case "divider":
         body.push(`<section style="height:1px;margin:24px 0;background:${theme.border};"><span leaf=""><br></span></section>`);
@@ -334,11 +345,12 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[]): {
         if (block.text)
           body.push(paragraphHtml({ ...block, type: "p" }, theme));
     }
+    for (let index = bodyStart; index < body.length; index++) body[index] = withAnchor(body[index], block);
   }
   if (!hasCta) body.push(footerHtml(theme));
 
   const html = `<section style="max-width:677px;margin:0 auto;padding:22px 20px 10px;box-sizing:border-box;background:${theme.bg};font-family:${FONT};color:${theme.body};line-height:1.75;letter-spacing:0.2px;overflow-x:hidden;">
-${coverHtml(title, leadQuote, theme)}
+${withAnchor(coverHtml(title, leadQuote, theme), blocks.find(block => block.type === 'title') || leadQuoteBlock)}
 ${tocHtml(headings, theme)}
 ${body.join("\n")}
 </section>`;
@@ -346,6 +358,6 @@ ${body.join("\n")}
     html,
     themeId: theme.id,
     themeName: theme.name,
-    themeReason: theme.reason,
+    themeReason: selectedTheme ? `本地 Skill 指定主题：${theme.name}` : theme.reason,
   };
 }
