@@ -166,6 +166,8 @@ export function renderArticleBody(
     return (
       <div
         className={`ae-block${isEditing ? " ae-block-editing" : ""}`}
+        data-article-block-id={b.id}
+        tabIndex={-1}
         key={b.id}
       >
         {b.type === "image" && onUploadImage && !isEditing && (

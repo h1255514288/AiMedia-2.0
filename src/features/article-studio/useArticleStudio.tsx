@@ -4,6 +4,7 @@ import type { TemplateDesign } from "@/data/articleTemplates";
 import { ARTICLE_TEMPLATES } from "@/data/articleTemplates";
 import { templateVariables } from "@/utils/templatePresentation";
 import { loadStudioDraft, saveStudioDraft, type StudioImage } from "@/data/studioDraft";
+import { insertArticleImage, moveArticleImage, normalizeBlockIds } from "@/data/articleComposition";
 import type { ArticleHistoryItem,StoredBlock } from "@/data/localStore";
 import {
 addUsage,
@@ -230,6 +231,10 @@ export function useArticleStudio({
     if(generating&&generation.feedback.stage==='layout')setFlow({outline:'done',article:'done',layout:'active'});
   },[generating,generation.feedback.stage]);
   const [blocks, setBlocks] = useState<Block[]>((initialDraft?.blocks || []) as Block[]);
+  const compositionSnapshot = useRef({ blocks, historyId: currentHistoryId, contentType, epoch: 0 });
+  const compositionEpoch = compositionSnapshot.current.historyId !== currentHistoryId || compositionSnapshot.current.contentType !== contentType
+    ? compositionSnapshot.current.epoch + 1 : compositionSnapshot.current.epoch;
+  compositionSnapshot.current = { blocks, historyId: currentHistoryId, contentType, epoch: compositionEpoch };
   const stickerTitleText = useMemo(
     () => blocks.find((b) => b.type === "title")?.text?.trim() || "",
     [blocks],
@@ -344,7 +349,7 @@ export function useArticleStudio({
   }, [active]);
   const selectedLayoutTheme = layoutSkills.find(skill => skill.key === layoutSkillKey)?.themeId;
   const skillLayout = useMemo(
-    () => buildSkillInlineHtml(blocks, { themeId: selectedLayoutTheme }),
+    () => buildSkillInlineHtml(blocks, { themeId: selectedLayoutTheme, blockAnchors: true }),
     [blocks, selectedLayoutTheme],
   );
   const outputArticleHtml = (sourceBlocks: Block[]) =>
@@ -441,12 +446,19 @@ export function useArticleStudio({
   };
 
   const uploadImage = async (id: string) => {
+    const expectedEpoch = compositionSnapshot.current.epoch;
+    const replaceImage = async (src: string) => {
+      if (compositionSnapshot.current.epoch !== expectedEpoch) return;
+      try {
+        const savedSrc = await saveImage(src, 'library');
+        if (compositionSnapshot.current.epoch !== expectedEpoch) return;
+        setBlocks(current => current.map((b) => (b.id === id ? { ...b, src: savedSrc } : b)));
+      } catch (error) { messageApi.error(error instanceof Error ? error.message : '图片保存失败，原图已保留'); }
+    };
     if (window.wangaohui?.selectImage) {
       const r = await window.wangaohui.selectImage();
       if (r.ok && r.dataUrl) {
-        setBlocks(
-          blocks.map((b) => (b.id === id ? { ...b, src: r.dataUrl } : b)),
-        );
+        await replaceImage(r.dataUrl);
         return;
       }
       if (!r.canceled) messageApi.error(r.error || "选择图片失败");
@@ -460,11 +472,7 @@ export function useArticleStudio({
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
-        setBlocks(
-          blocks.map((b) =>
-            b.id === id ? { ...b, src: String(reader.result) } : b,
-          ),
-        );
+        void replaceImage(String(reader.result));
       };
       reader.readAsDataURL(file);
     };
@@ -762,6 +770,56 @@ export function useArticleStudio({
   };
   const cancelEdit = () => setEditingId(null);
 
+  const lastAdjacentImage = (source: Block[], id: string) => {
+    let index = source.findIndex(block => block.id === id);
+    while (index >= 0 && source[index + 1]?.type === 'image') index++;
+    return index >= 0 ? source[index].id : id;
+  };
+  const insertCompositionImages = async (afterId: string, images: LibraryImage[]) => {
+    const before = compositionSnapshot.current;
+    // This callback belongs to the document that opened the picker. A stale
+    // native dialog may finish after global search has loaded another history.
+    if (before.epoch !== compositionEpoch) throw new Error('当前作品已切换，图片未插入，请重新选择。');
+    if (before.contentType !== 'article' || generating || renderingCover) throw new Error('请等待当前任务完成后再编排图片。');
+    if (!before.blocks.some(block => block.id === afterId)) throw new Error('目标段落已变化，请重新选择插入位置。');
+    if (!images.length) throw new Error('请先选择一张图片。');
+    const saved = await Promise.all(images.map(async image => {
+      if (!image.dataUrl) throw new Error('图片内容为空，请重新选择。');
+      return { url: await saveImage(image.dataUrl, 'library'), caption: '' };
+    }));
+    const current = compositionSnapshot.current;
+    if (current.contentType !== 'article' || current.epoch !== before.epoch) throw new Error('当前作品已切换，图片未插入，请在新作品中重新操作。');
+    if (!current.blocks.some(block => block.id === afterId)) throw new Error('目标段落已删除，图片未插入。');
+    // Functional updates preserve edits made while the selected image was saved.
+    setBlocks(previous => {
+      if (!previous.some(block => block.id === afterId)) return previous;
+      let next = previous;
+      let anchor = lastAdjacentImage(previous, afterId);
+      for (const image of saved) {
+        const inserted = insertArticleImage(next, image, anchor);
+        anchor = inserted[inserted.findIndex(block => block.id === anchor) + 1].id;
+        next = inserted;
+      }
+      return next;
+    });
+  };
+  const moveCompositionImage = (imageId: string, afterId: string) => {
+    if (generating || renderingCover) return;
+    const current = compositionSnapshot.current.blocks;
+    const destination = lastAdjacentImage(current.filter(block => block.id !== imageId), afterId);
+    setBlocks(moveArticleImage(current, imageId, destination));
+  };
+  const captionCompositionImage = (imageId: string, text: string) => {
+    if (generating || renderingCover) return;
+    setBlocks(previous => previous.map(block => block.type === 'image' && block.id === imageId ? { ...block, text } : block));
+  };
+  const coverCompositionImage = (imageId: string) => {
+    const image = compositionSnapshot.current.blocks.find(block => block.id === imageId && block.type === 'image');
+    if (!image?.src || generating || renderingCover) return;
+    setCoverOverride(image.src);
+    messageApi.success('已设为文章封面，正文中的图片位置保留。');
+  };
+
   const loadSticker = (h: ArticleHistoryItem) => {
     setCurrentHistoryId(h.id);
     setContentType("sticker");
@@ -782,12 +840,16 @@ export function useArticleStudio({
         next.push({ id: `b${nextBlockUid()}`, type: "image", text: "", src }),
       );
     }
-    setBlocks(next);
+    setBlocks(normalizeBlockIds(next));
     setGenerated(true);
     messageApi.success(`已载入贴图「${h.title}」`);
   };
 
   const loadArticle = (h: ArticleHistoryItem) => {
+    if (h.kind !== 'sticker' && (!Array.isArray(h.blocks) || !h.blocks.length)) {
+      messageApi.warning('该记录没有可载入的内容');
+      return;
+    }
     setHasPendingSourceTask(false);
     if (blocks.length && currentHistoryId === h.id) {
       setTopic(articleSource || documentText(blocks)); setResearchReference(articleReference);
@@ -807,10 +869,6 @@ export function useArticleStudio({
     }
     setContentType("article");
     setCurrentHistoryId(h.id);
-    if (!h.blocks || !h.blocks.length) {
-      messageApi.warning("该记录没有可载入的内容");
-      return;
-    }
     setBlocks(
       (() => {
         const loaded = (h.blocks as Block[]).map((b) =>
@@ -818,7 +876,7 @@ export function useArticleStudio({
             ? { ...b, text: normalizeTitleText(b.text || "") }
             : b,
         );
-        return promoteFirstTitle(loaded);
+        return normalizeBlockIds(promoteFirstTitle(loaded));
       })(),
     );
     if (h.templateId) setTemplateId(h.templateId);
@@ -2371,6 +2429,8 @@ export function useArticleStudio({
 
   return {
     coverOverride, setCoverOverride, draftSavedAt, draftSaveError,
+    compositionDocumentId: `${contentType}:${currentHistoryId || 'unsaved'}:${compositionEpoch}`,
+    insertCompositionImages, moveCompositionImage, captionCompositionImage, coverCompositionImage,
     removeAiText,
     adoptRemoveAi,
     contextHolder,

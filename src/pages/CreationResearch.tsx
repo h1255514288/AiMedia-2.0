@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRightIcon, BookmarkIcon, LayersIcon, ReaderIcon, TrashIcon, CheckIcon } from '@radix-ui/react-icons';
 import { Alert, Button, Input } from '@/components/shared/controls';
-import { ARTICLE_BLUEPRINTS, RESEARCH_DRAFT_KEY, RESEARCH_PLATFORMS, buildCreationHandoff, inspectReference, loadResearchDraft, type CreationHandoff, type ReferenceCard } from '@/data/creationResearch';
+import { ARTICLE_BLUEPRINTS, RESEARCH_DRAFT_KEY, RESEARCH_PLATFORMS, SECTION_PLAN_LIMITS, blueprintSections, buildCreationHandoff, emptySectionPlan, inspectReference, loadResearchDraft, type CreationHandoff, type ReferenceCard, type ResearchSectionPlan } from '@/data/creationResearch';
 import { buildReferenceStructureRequest, parseReferenceStructure } from '@/features/creation-research/structure';
 import './creation-research.css';
 
@@ -12,11 +12,15 @@ export default function CreationResearch({ onStart, onTemplates }: { onStart: (t
   const [error, setError] = useState(''); const [saved, setSaved] = useState(true);
   const [structureBusy, setStructureBusy] = useState(false);
   const [structureCandidate, setStructureCandidate] = useState<{ referenceId: string; sourceText: string; notes: string } | null>(null);
+  const [expandedSection, setExpandedSection] = useState(() => blueprintSections(draft.blueprintId)[0].id);
   const blueprint = ARTICLE_BLUEPRINTS.find(item => item.id === draft.blueprintId)!;
+  const sectionPlans = blueprintSections(blueprint.id).map(section => ({ ...section, plan: draft.sectionPlans?.[blueprint.id]?.[section.id] || emptySectionPlan() }));
+  const materialCount = sectionPlans.filter(section => section.plan.material.trim()).length;
   const selected = draft.references.find(item => item.id === selectedId);
   const analysis = useMemo(() => inspectReference(selected?.text || ''), [selected?.text]);
   useEffect(() => { try { localStorage.setItem(RESEARCH_DRAFT_KEY, JSON.stringify(draft)); setSaved(true); } catch { setSaved(false); } }, [draft]);
   const patchReference = (patch: Partial<ReferenceCard>) => setDraft(old => ({ ...old, references: old.references.map(item => item.id === selectedId ? { ...item, ...patch } : item) }));
+  const patchSection = (sectionId: string, patch: Partial<ResearchSectionPlan>) => setDraft(old => ({ ...old, sectionPlans: { ...old.sectionPlans, [old.blueprintId]: { ...old.sectionPlans?.[old.blueprintId], [sectionId]: { ...emptySectionPlan(), ...old.sectionPlans?.[old.blueprintId]?.[sectionId], ...patch } } } }));
   const addReference = () => {
     if (draft.references.length >= 12) { setError('一个任务最多保存12篇参考，请先整理现有参考。'); return; }
     const item: ReferenceCard = { id: crypto.randomUUID(), title: '', platform: '微信公众号', url: '', text: '', observation: '', functionNotes: '', capturedAt: new Date().toISOString() };
@@ -46,17 +50,31 @@ export default function CreationResearch({ onStart, onTemplates }: { onStart: (t
     {tab === 'brief' ? <div className="research-main-grid">
       <div className="research-primary">
         <section className="research-panel"><div className="research-section-title"><span>01</span><div><h3>选择文章类型</h3><p>类型决定需要回答的问题，视觉模板可以随后更换。</p></div></div>
-          <div className="research-blueprints">{ARTICLE_BLUEPRINTS.map(item => <button key={item.id} aria-pressed={draft.blueprintId === item.id} onClick={() => setDraft(old => ({ ...old, blueprintId: item.id }))}><strong>{item.name}</strong><span>{item.question}</span></button>)}</div>
+          <div className="research-blueprints">{ARTICLE_BLUEPRINTS.map(item => <button key={item.id} aria-pressed={draft.blueprintId === item.id} onClick={() => { setDraft(old => ({ ...old, blueprintId: item.id })); setExpandedSection(blueprintSections(item.id)[0].id); }}><strong>{item.name}</strong><span>{item.question}</span></button>)}</div>
         </section>
         <section className="research-panel"><div className="research-section-title"><span>02</span><div><h3>写清问题与事实资料</h3><p>给出可用正文、操作记录或数据，单独一个链接不会自动提取全文。</p></div></div>
           <label>本次要回答的问题<Input aria-label="研究创作主题" maxLength={300} value={draft.topic} placeholder="例如：首次使用者怎样完成一篇公众号教程？" onChange={event => setDraft(old => ({ ...old, topic: event.target.value }))} /></label>
           <div className="research-fields"><label>目标读者<Input aria-label="研究目标读者" value={draft.audience} maxLength={200} placeholder="例如：首次写公众号的运营人员" onChange={event => setDraft(old => ({ ...old, audience: event.target.value }))} /></label><label>内容领域<Input aria-label="研究内容领域" value={draft.domain} maxLength={100} placeholder="例如：内容工具、教育、科技" onChange={event => setDraft(old => ({ ...old, domain: event.target.value }))} /></label></div>
-          <label>自己的事实素材<Input.TextArea aria-label="自己的事实素材" value={draft.ownMaterial} rows={10} maxLength={40000} placeholder="粘贴事实、记录与来源。标明时间、产品版本、数据口径；不确定的内容写清待核实。" onChange={event => setDraft(old => ({ ...old, ownMaterial: event.target.value }))} /></label>
+          <label>自己的事实素材<Input.TextArea aria-label="自己的事实素材" value={draft.ownMaterial} rows={8} maxLength={40000} placeholder="粘贴事实、记录与来源，也可按下方章节分别整理。标明时间、产品版本、数据口径；不确定的内容写清待核实。" onChange={event => setDraft(old => ({ ...old, ownMaterial: event.target.value }))} /></label>
           <label className="research-checkbox"><input type="checkbox" checked={draft.naturalExpression} onChange={event => setDraft(old => ({ ...old, naturalExpression: event.target.checked }))} /><span>采用自然表达修订规则<small>减少套话、机械转折与重复结论，保留事实；不承诺通过检测。</small></span></label>
         </section>
+        <section className="research-panel research-chapter-plan"><div className="research-section-title"><span>03</span><div><h3>按章节整理资料与配图</h3><p>把每节要解决的问题、自己的资料和配图任务放在一起。切换类型会保留各自计划，不调用模型。</p></div></div>
+          <div className="research-plan-progress" role="status"><strong>已整理资料 {materialCount}/{sectionPlans.length}</strong><span>填写不代表已核实；没有依据的章节可以留空。</span></div>
+          <div className="research-section-cards">{sectionPlans.map((section, index) => {
+            const expanded = expandedSection === section.id;
+            return <div key={`${blueprint.id}:${section.id}`} className="research-section-card" data-blueprint-section={section.id}>
+              <button className="research-section-toggle" aria-label={`${section.title}章节计划`} aria-expanded={expanded} aria-controls={`research-plan-${blueprint.id}-${section.id}`} onClick={() => setExpandedSection(expanded ? '' : section.id)}><span className="research-section-number">{String(index + 1).padStart(2, '0')}</span><strong>{section.title}</strong><span className={section.plan.material.trim() ? 'research-section-state has-material' : 'research-section-state'}>{section.plan.material.trim() ? '有资料' : '待补资料'}</span><span aria-hidden="true">{expanded ? '−' : '+'}</span></button>
+              {expanded && <div id={`research-plan-${blueprint.id}-${section.id}`} className="research-section-fields">
+                <label>本节要回答的读者问题<Input aria-label={`章节问题 ${section.title}`} value={section.plan.question} maxLength={SECTION_PLAN_LIMITS.question} placeholder="读者看完这一节，应理解或完成什么？" onChange={event => patchSection(section.id, { question: event.target.value })} /></label>
+                <label>自己的资料与出处<Input.TextArea aria-label={`章节资料 ${section.title}`} value={section.plan.material} rows={4} maxLength={SECTION_PLAN_LIMITS.material} placeholder="填写可用事实、操作记录、原话或数据出处，标明时间与条件。不确定的部分写清待核实。" onChange={event => patchSection(section.id, { material: event.target.value })} /></label>
+                <label>配图任务<Input.TextArea aria-label={`章节配图 ${section.title}`} value={section.plan.imageTask} rows={2} maxLength={SECTION_PLAN_LIMITS.imageTask} placeholder="例如：用自有截图说明第2步，标出入口；图注说明版本与观察结果。不会自动找图或生成图片。" onChange={event => patchSection(section.id, { imageTask: event.target.value })} /></label>
+              </div>}
+            </div>;
+          })}</div>
+        </section>
       </div>
-      <aside className="research-aside"><section className="research-panel research-plan"><span className="research-eyebrow">{blueprint.name} · 内容计划</span><h3>本文需要提供</h3><ol>{blueprint.sections.map(section => <li key={section}>{section}</li>)}</ol><h4>证据准备</h4><p>{blueprint.evidence}</p><h4>配图方向</h4><p>{blueprint.images}</p><Button onClick={onTemplates} icon={<LayersIcon />}>浏览排版模板</Button></section>
-        <section className="research-panel"><h3>带入创作工坊</h3><p>使用本次素材、写作档案、已填写的结构笔记和推荐模板。参考正文与指标记录留在本页，不作为新稿事实发送。</p><p className="research-small">将替换工坊的素材输入与写作配置；当前编辑正文保留到你主动生成。</p><Button type="primary" onClick={start}>带入创作工坊<ArrowRightIcon /></Button></section>
+      <aside className="research-aside"><section className="research-panel research-plan"><span className="research-eyebrow">{blueprint.name} · 内容计划</span><h3>本文需要提供</h3><ol>{sectionPlans.map(section => <li key={section.id}><span>{section.title}</span><small>{section.plan.material.trim() ? '已整理资料' : '尚未填写资料'}</small></li>)}</ol><h4>证据准备</h4><p>{blueprint.evidence}</p><h4>配图方向</h4><p>{blueprint.images}</p><Button onClick={onTemplates} icon={<LayersIcon />}>浏览排版模板</Button></section>
+        <section className="research-panel"><h3>带入创作工坊</h3><p>使用当前类型的章节资料、写作档案、配图任务、已填写的结构笔记和推荐模板。其他类型的计划、参考正文与指标留在本页。</p><p className="research-small">将替换工坊的素材输入与写作配置；当前编辑正文保留到你主动生成。配图任务仅进入写作要求，不自动获取或插入图片。</p><Button type="primary" onClick={start}>带入创作工坊<ArrowRightIcon /></Button></section>
       </aside>
     </div> : <div className="research-reference-grid">
       <aside className="research-panel research-reference-list"><div className="research-list-header"><h3>参考文章</h3><Button size="small" onClick={addReference}>新增参考</Button></div>{!draft.references.length && <p>保存可阅读的参考文本，再记录结构功能和可借鉴的方法。</p>}{draft.references.map(item => <button key={item.id} aria-pressed={selectedId === item.id} onClick={() => setSelectedId(item.id)}><span>{item.platform}</span><strong>{item.title || '未命名参考'}</strong><small>{item.functionNotes ? '已有结构笔记' : '待拆解'}</small></button>)}<div className="research-reference-note"><BookmarkIcon /><p>对标读者、问题与信息组织。不同账号、发布时间和指标口径，不能直接比较表现。</p></div></aside>

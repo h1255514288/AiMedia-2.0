@@ -35,6 +35,7 @@ jobs:
       - run: npm run check:media
       - run: npm run check:workflow
       - run: npm run check:studio-state
+      - run: npm run check:composition
       - run: npm run check:local-test-policy
       - run: npm run check:nsis-template
       - run: npm run check:wechat-publish
@@ -53,6 +54,7 @@ jobs:
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/creation-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/content-template-ui-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/studio-workflow-ui-check.cjs
+          xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/composition-ui-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/research-ui-check.cjs
           xvfb-run -a node node_modules/electron/cli.js --no-sandbox scripts/gallery-ui-check.cjs
       - name: Keep test screenshots on failure
@@ -64,6 +66,7 @@ jobs:
             .tmp-creation-check/
             .tmp-content-template-ui/
             .tmp-studio-workflow-ui/
+            .tmp-composition-ui/
             .tmp-research-ui/
             .tmp-gallery-ui/
             .tmp-quality-vite.log

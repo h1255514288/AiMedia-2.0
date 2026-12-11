@@ -283,7 +283,7 @@ export const VARIANT_KEYS: VariantKey[] = [
   "list",
 ];
 
-export let parseUid = 500;
+// UUIDs survive application restarts and cannot collide with restored legacy IDs.
 
 export function parseArticle(text: string): Block[] {
   const lines = text
@@ -298,7 +298,7 @@ export function parseArticle(text: string): Block[] {
   const ctaPattern = /(在看|点赞|关注|转发|收藏)/;
   const flushList = (items: string[]) => {
     if (items.length > 0)
-      blocks.push({ id: `b${parseUid++}`, type: "list", items });
+      blocks.push({ id: `b${nextParseUid()}`, type: "list", items });
   };
   let listItems: string[] = [];
   let inQuote = false;
@@ -316,7 +316,7 @@ export function parseArticle(text: string): Block[] {
       listItems = [];
       const isTitle = heading[1].length === 1 && !hasTitle;
       blocks.push({
-        id: `b${parseUid++}`,
+        id: `b${nextParseUid()}`,
         type: isTitle ? "title" : "h2",
         text: line.slice(heading[0].length),
       });
@@ -327,14 +327,14 @@ export function parseArticle(text: string): Block[] {
       const quoteText = line.replace(/^>\s?/, "");
       const previous = blocks[blocks.length - 1];
       if (inQuote && previous?.type === "quote") previous.text += `\n${quoteText}`;
-      else blocks.push({ id: `b${parseUid++}`, type: "quote", text: quoteText });
+      else blocks.push({ id: `b${nextParseUid()}`, type: "quote", text: quoteText });
       inQuote = true;
     } else if (/^!\[([^\]]*)\]\([^)]*\)/.test(line)) {
       flushList(listItems);
       listItems = [];
       const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)/);
       blocks.push({
-        id: `b${parseUid++}`,
+        id: `b${nextParseUid()}`,
         type: "image",
         text: imgMatch?.[1] || "图片",
         src: imgMatch?.[2] || undefined,
@@ -344,15 +344,15 @@ export function parseArticle(text: string): Block[] {
     } else if (/^[-*_]{3,}$/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "divider" });
+      blocks.push({ id: `b${nextParseUid()}`, type: "divider" });
     } else if (line.length <= 40 && ctaPattern.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "cta", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "cta", text: line });
     } else if (!hasTitle && line.length <= 30 && !/[。！？!?]$/.test(line)) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "title", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "title", text: line });
       hasTitle = true;
     } else if (
       hasTitle &&
@@ -363,7 +363,7 @@ export function parseArticle(text: string): Block[] {
     ) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "subtitle", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "subtitle", text: line });
       hasSubtitle = true;
     } else if (
       hasTitle &&
@@ -373,11 +373,11 @@ export function parseArticle(text: string): Block[] {
     ) {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "h2", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "h2", text: line });
     } else {
       flushList(listItems);
       listItems = [];
-      blocks.push({ id: `b${parseUid++}`, type: "p", text: line });
+      blocks.push({ id: `b${nextParseUid()}`, type: "p", text: line });
     }
   }
   flushList(listItems);
@@ -447,7 +447,6 @@ export function cleanLabelPrefix(s: string): string {
     .trim();
 }
 
-export let uid = 100;
 
 export function buildLayoutGroups(
   blocks: Block[],
@@ -477,8 +476,8 @@ export function buildLayoutGroups(
 }
 
 export function nextBlockUid() {
-  return uid++;
+  return crypto.randomUUID();
 }
 export function nextParseUid() {
-  return parseUid++;
+  return crypto.randomUUID();
 }

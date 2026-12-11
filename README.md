@@ -39,6 +39,8 @@
 
 新增「选题与对标」和「图库中心」：6类文章内容计划、参考正文/结构笔记与自己的事实分开、任务带入工坊；本地分类图库、在线服务器连接、受鉴权图片预览与导入、按分类采集、来源标签与规则标注、内容去重及图文处理回填。附可独立运行的Node图库服务，支持显式启用周期采集，不预置图片来源。[本轮使用说明](docs/creation-research-gallery-upgrade.md) · [图库服务部署](docs/gallery-server.md) · [七平台创作研究](docs/cross-platform-creation-research.md)。
 
+继续增加[可填写章节计划与图文编排](docs/chapter-composition-upgrade.md)：六类文章分别保存逐节资料和配图任务；正文图片按章节或段落插入、移动、编辑图注、指定封面，自动与固定排版共用，并修复旧稿内容块标识冲突及异步选图跨作品问题。
+
 使用与设计见 [本地内容工作台](docs/editorial-studio-workflow.md)、[开源排版研究](docs/layout-research.md)、[本地 Skill 来源](docs/local-skills-sources.md) 和 [图文 API 配置](docs/media-api.md)。下面的安装包入口为上游发行版，尚不包含这些开发分支改动。
 
 如何按模板补足内容、拆解高表现文章、获取处理配图及实现全自动化，见[内容蓝图与自动化实施方案](docs/template-content-automation.md)。该文明确区分现有功能与待实现模块，也列出网页编辑和官方 API 的不同限制。

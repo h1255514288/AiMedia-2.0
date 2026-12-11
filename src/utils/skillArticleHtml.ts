@@ -1,6 +1,7 @@
 import { renderInlineText } from './inlineText';
 
 interface LayoutBlock {
+  id?: string;
   type: string;
   text?: string;
   items?: string[];
@@ -271,7 +272,7 @@ function footerHtml(theme: SkillTheme): string {
 </section>`;
 }
 
-export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?: string } = {}): {
+export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?: string; blockAnchors?: boolean } = {}): {
   html: string;
   themeId: string;
   themeName: string;
@@ -295,8 +296,13 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?:
   let chapterNo = 0;
   let hasCta = false;
   const body: string[] = [];
+  // Editor navigation attributes are opt-in; exported platform HTML stays unchanged.
+  const withAnchor = (html: string, block?: LayoutBlock) => options.blockAnchors && block?.id
+    ? html.replace(/^<([a-z][a-z0-9]*)(?=[\s>])/i, `<$1 data-article-block-id="${escapeHtml(block.id)}" tabindex="-1"`)
+    : html;
   for (const block of blocks) {
     if (block.type === "title" || block === leadQuoteBlock) continue;
+    const bodyStart = body.length;
     switch (block.type) {
       case "h2":
         body.push(chapterHtml(block.text || "", chapterNo++, theme));
@@ -339,11 +345,12 @@ export function buildSkillInlineHtml(blocks: LayoutBlock[], options: { themeId?:
         if (block.text)
           body.push(paragraphHtml({ ...block, type: "p" }, theme));
     }
+    for (let index = bodyStart; index < body.length; index++) body[index] = withAnchor(body[index], block);
   }
   if (!hasCta) body.push(footerHtml(theme));
 
   const html = `<section style="max-width:677px;margin:0 auto;padding:22px 20px 10px;box-sizing:border-box;background:${theme.bg};font-family:${FONT};color:${theme.body};line-height:1.75;letter-spacing:0.2px;overflow-x:hidden;">
-${coverHtml(title, leadQuote, theme)}
+${withAnchor(coverHtml(title, leadQuote, theme), blocks.find(block => block.type === 'title') || leadQuoteBlock)}
 ${tocHtml(headings, theme)}
 ${body.join("\n")}
 </section>`;

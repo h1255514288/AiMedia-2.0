@@ -364,6 +364,7 @@
 }
 .creation-editor-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -389,6 +390,10 @@
   border-radius: 0;
   padding: 14px 0;
   overflow: auto;
+}
+.creation-editor-stage .article-paper [data-article-block-id]:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }
 .creation-publish-actions {
   display: flex;
