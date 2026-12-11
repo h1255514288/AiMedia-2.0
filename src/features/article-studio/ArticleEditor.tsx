@@ -14,6 +14,8 @@ import { TOOLBAR } from "./model";
 import { useArticleWorkspace } from "./workspace-context";
 import { useEffect, useState } from "react";
 import { ArticleCompositionPanel } from "./ArticleCompositionPanel";
+import { useEditorialRewrite } from "./useEditorialRewrite";
+import { EditorialRewriteDialog } from "./EditorialRewriteDialog";
 export function ArticleEditor() {
   const {
     removeAiText,
@@ -30,6 +32,7 @@ export function ArticleEditor() {
     insertCompositionImages, moveCompositionImage, captionCompositionImage, coverCompositionImage, removeBlock,
     messageApi,
     compositionDocumentId,
+    rewriteBlocks, adoptEditorialRewrite,
   } = useArticleWorkspace();
   const [compositionOpen, setCompositionOpen] = useState(false);
   useEffect(() => { setCompositionOpen(false); }, [compositionDocumentId]);
@@ -43,6 +46,7 @@ export function ArticleEditor() {
     }, 120);
   };
   const removeAi = useRemoveAi(removeAiText, adoptRemoveAi);
+  const rewrite = useEditorialRewrite({ blocks: rewriteBlocks, documentId: compositionDocumentId, onAdopt: adoptEditorialRewrite });
   return (
     <section className="creation-article-editor">
       <Card
@@ -86,8 +90,8 @@ export function ArticleEditor() {
                 onClick={() => { saveEdit(); setCompositionOpen(true); }}
               >图文编排</Button>}
               <Button
-                disabled={!removeAiText.trim()}
-                onClick={() => void removeAi.show()}
+                disabled={!removeAiText.trim() || generating || renderingCover || pushLoading}
+                onClick={() => { saveEdit(); void rewrite.show(); }}
               >
                 去 AI / 降低 AI 痕迹
               </Button>
@@ -113,6 +117,7 @@ export function ArticleEditor() {
         </>
       </Card>
       <RemoveAiDialog flow={removeAi} />
+      <EditorialRewriteDialog flow={rewrite} onOpenQiling={() => { void rewrite.close(); void removeAi.show(); }} />
       <ArticleCompositionPanel key={compositionDocumentId} open={compositionOpen && contentType === 'article'} onClose={() => setCompositionOpen(false)}
         blocks={blocks} busy={generating || renderingCover || pushLoading} onInsert={insertCompositionImages}
         onMove={moveCompositionImage} onCaption={captionCompositionImage} onRemove={removeBlock}

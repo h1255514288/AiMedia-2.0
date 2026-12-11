@@ -181,6 +181,7 @@ app.whenReady().then(async () => {
       "no automatic removeAI",
     );
     await click("去 AI / 降低 AI 痕迹");
+    await click("器灵专用改写");
     assert((await js("document.body.innerText")).includes("0.25 元 / 次"));
     await click("确认并处理");
     assert.equal(

@@ -462,6 +462,28 @@ function registerIpc() {
     return {ok:true};
   });
   ipcMain.handle('llm-chat',async(e,payload={})=>generateCall(e,payload,async cfg=>({ok:true,reply:await chatWithProvider(payload,cfg)})));
+  const rewriteService = require('./editorial-rewrite.cjs').createEditorialRewriteService({
+    chat: chatWithProvider,
+    configuration: readAiConfig,
+  });
+  const rewriteSeen = new Set();
+  const rewritingOwners = new Set();
+  ipcMain.handle('editorial-rewrite', async (e, payload = {}) => {
+    if (typeof payload.requestId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(payload.requestId))
+      return aiError(new Error('修订请求编号无效，请重新打开修订面板'));
+    const key = generationKey(e, payload.requestId);
+    if (rewriteSeen.has(key) || rewritingOwners.has(e.sender.id))
+      return aiError(new Error('修订已经提交或仍在等待，请勿重复提交'));
+    rewriteSeen.add(key);
+    if (rewriteSeen.size > 500) rewriteSeen.delete(rewriteSeen.values().next().value);
+    rewritingOwners.add(e.sender.id);
+    try {
+      return await generateCall(e, payload, async cfg => ({
+        ok: true,
+        ...await rewriteService.rewrite(payload, cfg.AI_SIGNAL),
+      }));
+    } finally { rewritingOwners.delete(e.sender.id); }
+  });
   ipcMain.handle('generate-article',async(e,payload={})=>generateCall(e,payload,async cfg=>{
     const result=await runPipeline(payload,cfg);
     return {ok:true,mode:result.mode,chinese:result.chinese,blocks:Array.isArray(result.blocks)?result.blocks:[]};

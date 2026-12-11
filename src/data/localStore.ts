@@ -5,6 +5,11 @@
 
 export interface DraftItem {
   id: string;
+  /** Link generated drafts by identity; titles are not unique. */
+  historyId?: string;
+  historyFingerprint?: string;
+  /** Explicit publication layout, kept when the source wording changes. */
+  publishTemplateId?: string;
   platform: '公众号' | '小红书';
   title: string;
   content: string;
@@ -639,6 +644,28 @@ export function saveArticleHistoryItem(item: ArticleHistoryItem): ArticleHistory
   const list = [item, ...loadArticleHistory().filter(previous => previous.id !== item.id)];
   write(KEYS.articleHistory, list);
   return list;
+}
+
+/** Save a wording revision and its original together, before adopting the change. */
+export function saveArticleHistoryRevision(item: ArticleHistoryItem, backup: ArticleHistoryItem): ArticleHistoryItem[] {
+  if (typeof item?.id !== 'string' || !item.id.trim() || typeof backup?.id !== 'string'
+    || !backup.id.trim() || item.id === backup.id || !Array.isArray(item.blocks) || !Array.isArray(backup.blocks))
+    throw Error('修订版本或备份标识无效，原历史记录未修改。');
+  let previous: ArticleHistoryItem[];
+  try {
+    const raw = localStorage.getItem(KEYS.articleHistory);
+    previous = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(previous)) throw Error('Invalid history');
+  } catch {
+    throw Error('本机历史记录无法读取，请保留原记录并检查存储。');
+  }
+  if (previous.some(record => record?.id === backup.id))
+    throw Error('备份标识已经存在，请重新保存修订，不会覆盖原有备份。');
+  const next = [item, backup, ...previous.filter(record => record?.id !== item.id)];
+  // A quota/serialization failure leaves the old value untouched; never split
+  // this into two writes that could save only one side of the revision.
+  write(KEYS.articleHistory, next);
+  return next;
 }
 
 export function clearArticleHistory(): ArticleHistoryItem[] {

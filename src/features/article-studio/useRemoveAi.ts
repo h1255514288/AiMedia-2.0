@@ -27,6 +27,7 @@ export function useRemoveAi(
     setOpen(true);
     openRef.current = true;
     setError("");
+    setPrice(null);
     setReplaceChanged(false);
     setAllowSplit(false);
     setBusy(true);

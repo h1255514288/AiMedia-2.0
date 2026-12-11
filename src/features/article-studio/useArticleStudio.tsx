@@ -17,6 +17,7 @@ uid as newUid,
 resolveWechatAuth,
 saveAccount,
 saveArticleHistoryItem,
+saveArticleHistoryRevision,
 saveDraft,
 saveQueueItem,
 updateArticleHistoryStatus,
@@ -90,6 +91,7 @@ promoteFirstTitle,
 } from "./model";
 
 import { candidateBlocks, documentText } from "./remove-ai-model";
+import { editorialFingerprint, mergeEditorialRewrite } from "./editorial-rewrite-model";
 
 import { GENERATION_TOAST_KEY, generationError, useGenerationFeedback } from "./useGenerationFeedback";
 
@@ -235,6 +237,7 @@ export function useArticleStudio({
   const compositionEpoch = compositionSnapshot.current.historyId !== currentHistoryId || compositionSnapshot.current.contentType !== contentType
     ? compositionSnapshot.current.epoch + 1 : compositionSnapshot.current.epoch;
   compositionSnapshot.current = { blocks, historyId: currentHistoryId, contentType, epoch: compositionEpoch };
+  const compositionDocumentId = `${contentType}:${currentHistoryId || 'unsaved'}:${compositionEpoch}`;
   const stickerTitleText = useMemo(
     () => blocks.find((b) => b.type === "title")?.text?.trim() || "",
     [blocks],
@@ -759,7 +762,12 @@ export function useArticleStudio({
     setEditingId(null);
   };
 
-  const removeAiText = documentText(blocks.map(block => block.id === editingId ? {...block, text:editValue, items:block.items ? editValue.split('\n') : undefined} : block));
+  const rewriteBlocks = useMemo(() => blocks.map(block => block.id === editingId
+    ? { ...block, text: block.items ? block.text : editValue, items: block.items ? editValue.split('\n').map(item => item.trim()).filter(Boolean) : undefined }
+    : block), [blocks, editingId, editValue]);
+  const removeAiText = documentText(rewriteBlocks);
+  const rewriteSnapshot = useRef({ blocks: rewriteBlocks, documentId: compositionDocumentId });
+  rewriteSnapshot.current = { blocks: rewriteBlocks, documentId: compositionDocumentId };
   const editorSnapshot = useRef({text:removeAiText,blocks});
   editorSnapshot.current = {text:removeAiText,blocks};
   const adoptRemoveAi = (expected:string,candidate:string) => {
@@ -769,6 +777,53 @@ export function useArticleStudio({
     return true;
   };
   const cancelEdit = () => setEditingId(null);
+
+  const adoptEditorialRewrite = (expectedFingerprint: string, candidate: EditorialRewriteBlock[]) => {
+    const current = rewriteSnapshot.current;
+    if (editorialFingerprint(current.documentId, current.blocks) !== expectedFingerprint)
+      throw new Error('正文或作品已变化，请按当前稿件重新生成候选。');
+    const next = mergeEditorialRewrite(current.blocks, candidate);
+    if (next === current.blocks) throw new Error('候选没有文字变化，当前稿件保持原样。');
+    const previous = currentHistoryId ? loadArticleHistory().find(item => item.id === currentHistoryId) : undefined;
+    const title = next.find(block => block.type === 'title')?.text || previous?.title || '未命名作品';
+    const id = currentHistoryId || newUid('art');
+    const common = {
+      ...previous,
+      source: previous?.source || 'studio' as const,
+      tag: previous?.tag || style,
+      templateId,
+      layoutMode,
+      coverImageUrl: coverOverride || undefined,
+      kind: contentType,
+      writingProfile: previous?.writingProfile || { ...writingProfile },
+      writingReference: articleReference || undefined,
+      sourceText: articleSource || undefined,
+      wordCount: previous?.wordCount ?? normalizeWordCount(words),
+      status: previous?.status || '待发布' as const,
+    };
+    const revisionHtml = (items: Block[]) => outputArticleHtml(
+      contentType === 'article' && layoutMode === 'fixed' ? items.filter(block => block.type !== 'title') : items,
+    );
+    const history = saveArticleHistoryRevision({
+      ...common, id, title, time: previous?.time || new Date().toISOString(),
+      status: '待发布', error: undefined,
+      blocks: next, html: revisionHtml(next), text: documentText(next),
+    }, {
+      ...common, id: newUid('before-rewrite'), title: `${title}（修订前备份）`,
+      time: new Date().toISOString(), tag: '修订前备份',
+      blocks: current.blocks, html: revisionHtml(current.blocks), text: documentText(current.blocks),
+    });
+    // Save the candidate and its backup together before replacing the editor.
+    // A storage failure leaves the old draft visible and the candidate available.
+    setHistory(history); setCurrentHistoryId(id); setBlocks(next); setEditingId(null);
+    try {
+      setDraftSavedAt(saveStudioDraft({ source: topic, blocks: next, coverImageUrl: coverOverride,
+        pendingImages: imgMode === 'upload' ? uploadImgs : [], contentType, historyId: id,
+        writingReference: researchReference, articleWritingReference: articleReference,
+        articleSourceText: articleSource, hasPendingSourceTask }));
+      setDraftSaveError('');
+    } catch { setDraftSaveError('修订和原稿备份已保存到历史作品，工作草稿保存未完成，请检查本机存储。'); }
+  };
 
   const lastAdjacentImage = (source: Block[], id: string) => {
     let index = source.findIndex(block => block.id === id);
@@ -967,7 +1022,7 @@ export function useArticleStudio({
           : previous?.images,
       text: removeAiText,
       status: status || previous?.status || "待发布",
-      error: status === "发布失败" ? previous?.error : undefined,
+      error: (status || previous?.status) === "发布失败" ? previous?.error : undefined,
     });
     setCurrentHistoryId(id);
     setHistory(loadArticleHistory());
@@ -2429,7 +2484,8 @@ export function useArticleStudio({
 
   return {
     coverOverride, setCoverOverride, draftSavedAt, draftSaveError,
-    compositionDocumentId: `${contentType}:${currentHistoryId || 'unsaved'}:${compositionEpoch}`,
+    compositionDocumentId,
+    rewriteBlocks, adoptEditorialRewrite,
     insertCompositionImages, moveCompositionImage, captionCompositionImage, coverCompositionImage,
     removeAiText,
     adoptRemoveAi,

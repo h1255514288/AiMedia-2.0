@@ -31,6 +31,10 @@
     "check:studio-state": "node scripts/studio-state-check.cjs",
     "check:composition": "node scripts/composition-check.cjs",
     "check:composition-ui": "electron scripts/composition-ui-check.cjs",
+    "check:rewrite": "node scripts/rewrite-check.cjs",
+    "check:rewrite-state": "node scripts/rewrite-state-check.cjs",
+    "check:rewrite-ui": "electron scripts/rewrite-ui-check.cjs",
+    "check:history-draft": "node scripts/history-draft-check.cjs",
     "check:research": "node scripts/research-check.cjs",
     "check:structure": "node scripts/structure-check.cjs",
     "check:gallery": "node scripts/gallery-check.cjs",
@@ -45,6 +49,7 @@
     "check:packaged": "node scripts/packaged-smoke-check.cjs",
     "check:packaged-all": "node scripts/packaged-full-check.cjs",
     "check:packaged-composition": "node scripts/packaged-composition-check.cjs",
+    "check:packaged-rewrite": "node scripts/packaged-rewrite-check.cjs",
     "check:nsis-template": "node scripts/nsis-template-check.cjs",
     "check:release": "node scripts/release-check.cjs"
   },

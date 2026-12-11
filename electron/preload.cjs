@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('wangaohui', {
   cancelGeneration: payload => ipcRenderer.invoke('generation-cancel',payload),
   onGenerationProgress: cb => {const handler=(_e,payload)=>cb(payload);ipcRenderer.on('generation-progress',handler);return()=>ipcRenderer.removeListener('generation-progress',handler);},
   generateArticle: (payload) => ipcRenderer.invoke('generate-article', payload),
+  editorialRewrite: payload => ipcRenderer.invoke('editorial-rewrite', payload),
   mediaConfigRead: () => ipcRenderer.invoke('media-config-read'),
   mediaConfigSave: payload => ipcRenderer.invoke('media-config-save', payload),
   mediaRun: payload => ipcRenderer.invoke('media-run', payload),

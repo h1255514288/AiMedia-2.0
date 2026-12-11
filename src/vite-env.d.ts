@@ -75,6 +75,23 @@ interface QilingReply {
   job?: QilingRemoveJob | null;
 }
 
+interface EditorialRewriteBlock {
+  id: string;
+  type: string;
+  text?: string;
+  items?: string[];
+}
+interface EditorialRewriteResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  retryable?: boolean;
+  blocks?: EditorialRewriteBlock[];
+  unchanged?: boolean;
+  changes?: { totalBlocks: number; changedBlocks: number; changedItems: number; charactersBefore: number; charactersAfter: number };
+  warnings?: string[];
+}
+
 interface ImageHostConfig {
   provider?: string;
   endpoint?: string;
@@ -270,6 +287,13 @@ interface QilingHotNewsHighlight {
 
 interface Window {
   wangaohui?: {
+    editorialRewrite: (payload: {
+      requestId: string;
+      blocks: EditorialRewriteBlock[];
+      goal: 'natural' | 'concise' | 'clarify';
+      strength: 'light' | 'standard';
+      confirmed: true;
+    }) => Promise<EditorialRewriteResult>;
     qilingConnect: (payload: { apiKey: string }) => Promise<QilingReply>;
     qilingModels: () => Promise<QilingReply>;
     qilingSelectModel: (payload: {
